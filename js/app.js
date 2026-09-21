@@ -11,6 +11,7 @@
   let modalContext = null;
   let staffEditId = null;
   let mobileDay = Math.min(new Date().getDate(), S.daysInMonth(state.year, state.month));
+  let dayFilter = 'all';
 
   function isMobileLayout() {
     return window.matchMedia('(max-width: 768px)').matches;
@@ -55,29 +56,74 @@
     const { year, month } = state;
     const schedule = getSchedule(year, month);
     const date = new Date(year, month - 1, mobileDay);
-    const dow = DOW[date.getDay()];
-    el.textContent = `${month}月${mobileDay}日 (${dow})`;
+    const dow = date.getDay();
+    const holidayName = getJapaneseHolidays(year)[`${year}-${month}-${mobileDay}`] || '';
+    el.className = 'day-view-date' + ((dow === 0 || holidayName) ? ' is-sun' : dow === 6 ? ' is-sat' : '');
+    el.textContent = `${month}月${mobileDay}日（${DOW[dow]}）${holidayName ? ' ' + holidayName : ''}`;
 
     const m = S.countDayMetrics(state.staff, schedule, mobileDay);
     const req = St.getRequiredForDay(state, year, month, mobileDay);
     const childcareOk = m.childcare >= req.childcare;
     const teachersOk = m.teachers >= req.teachers;
     metricsEl.className = 'day-view-metrics ' + (childcareOk && teachersOk ? 'ok' : 'ng');
-    metricsEl.innerHTML = `園児 <strong>${req.totalChildren}</strong>人 → 必要 従事<strong>${req.childcare}</strong> / 保育士<strong>${req.teachers}</strong><br>配置 従事<strong>${m.childcare}</strong> · 保育士<strong>${m.teachers}</strong> · 早番<strong>${m.early}</strong> · 遅番<strong>${m.late}</strong>`;
+    const chip = (label, value, stateClass) =>
+      `<div class="metric-chip${stateClass ? ' ' + stateClass : ''}"><span>${label}</span><strong>${value}</strong></div>`;
+    metricsEl.innerHTML = [
+      chip('園児', req.totalChildren),
+      chip('従事', `${m.childcare}/${req.childcare}`, childcareOk ? 'ok' : 'ng'),
+      chip('保育士', `${m.teachers}/${req.teachers}`, teachersOk ? 'ok' : 'ng'),
+      chip('早番', m.early),
+      chip('遅番', m.late),
+    ].join('');
 
-    listEl.innerHTML = '';
-    state.staff.forEach(staff => {
+    let workN = 0;
+    let offN = 0;
+    const cards = state.staff.map(staff => {
       const shift = schedule[`${staff.id}:${mobileDay}`];
       const shiftDef = shift && SHIFT_TYPES[shift];
+      const kind = !shiftDef ? 'empty' : (shiftDef.isWork ? 'work' : 'off');
+      if (kind === 'work') workN++;
+      else if (kind === 'off') offN++;
+      const pref = S.getPreferredOffDays(staff, year, month).includes(mobileDay);
+      const timeLabel = shiftDef && shiftDef.isWork
+        ? `${shiftDef.start}:00–${shiftDef.end}:00`
+        : (shiftDef ? shiftDef.label : 'タップして設定');
+      return {
+        staff,
+        kind,
+        pref,
+        timeLabel,
+        emp: EMPLOYMENT[staff.employmentType]?.label || '',
+        role: ROLES[staff.role]?.label || '',
+        shiftDef,
+      };
+    });
+
+    document.querySelectorAll('.day-filter-btn').forEach(btn => {
+      const f = btn.dataset.filter;
+      btn.classList.toggle('active', f === dayFilter);
+      if (f === 'all') btn.textContent = `全員 ${cards.length}`;
+      if (f === 'work') btn.textContent = `出勤 ${workN}`;
+      if (f === 'off') btn.textContent = `休み ${offN}`;
+    });
+
+    const shown = cards.filter(c => dayFilter === 'all' || c.kind === dayFilter);
+    listEl.innerHTML = '';
+    if (!shown.length) {
+      listEl.innerHTML = '<li class="day-empty">該当する職員はいません</li>';
+      return;
+    }
+    shown.forEach(({ staff, kind, pref, timeLabel, emp, role, shiftDef }) => {
       const li = document.createElement('li');
-      li.className = 'day-staff-card';
+      li.className = 'day-staff-card' + (pref ? ' is-preferred-off' : '');
       li.dataset.staff = staff.id;
+      li.dataset.kind = kind;
       li.innerHTML = `
+        <div class="day-staff-card-shift ${shiftDef ? shiftDef.className : 'is-empty'}">${shiftDef ? shiftDef.short : '＋'}</div>
         <div class="day-staff-card-info">
-          <div class="day-staff-card-name">${staffBadge(staff)} ${escapeHtml(staff.name)}</div>
-          <div class="day-staff-card-role">${escapeHtml(ROLES[staff.role]?.label || '')}</div>
-        </div>
-        <div class="day-staff-card-shift ${shiftDef ? shiftDef.className : 'shift-off'}">${shiftDef ? shiftDef.short : '—'}</div>`;
+          <div class="day-staff-card-name">${escapeHtml(staff.name)}</div>
+          <div class="day-staff-card-role">${escapeHtml(emp)} · ${escapeHtml(role)} · ${escapeHtml(timeLabel)}${pref ? ' · 希望休' : ''}</div>
+        </div>`;
       listEl.appendChild(li);
     });
   }
@@ -613,6 +659,12 @@
     document.getElementById('btn-reset-mobile')?.addEventListener('click', resetData);
     document.getElementById('btn-day-prev')?.addEventListener('click', () => changeMobileDay(-1));
     document.getElementById('btn-day-next')?.addEventListener('click', () => changeMobileDay(1));
+    document.getElementById('day-filter')?.addEventListener('click', e => {
+      const btn = e.target.closest('.day-filter-btn');
+      if (!btn) return;
+      dayFilter = btn.dataset.filter || 'all';
+      renderDayView();
+    });
     document.getElementById('btn-edit-day-children')?.addEventListener('click', () => openChildrenDayModal(mobileDay));
     document.getElementById('btn-save-children')?.addEventListener('click', saveDefaultChildren);
     ['ch-under1', 'ch-age1_2', 'ch-age3_5'].forEach(id => {
@@ -689,7 +741,6 @@
       setCellShift(modalContext.staffId, state.year, state.month, modalContext.day, opt.dataset.shift || null);
       closeModal();
       renderSchedule();
-      if (isMobileLayout() && modalContext.day === mobileDay) renderDayView();
       showToast('更新しました ✓');
     });
 
@@ -708,8 +759,7 @@
 
   function initMobile() {
     if (isMobileLayout()) {
-      document.body.dataset.mobileTab = 'day';
-      setMobileTab('day');
+      if (!document.body.dataset.mobileTab) setMobileTab('day');
     } else {
       delete document.body.dataset.mobileTab;
     }
