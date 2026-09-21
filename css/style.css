@@ -1029,17 +1029,18 @@ input:focus, select:focus {
   body[data-mobile-tab="staff"] .sidebar {
     display: flex;
     flex-direction: column;
-    height: 100%;
-    overflow-y: auto;
-    -webkit-overflow-scrolling: touch;
-    overscroll-behavior: contain;
+    flex: 1 1 0;
+    height: auto;
+    min-height: 0;
+    max-height: 100%;
+    overflow: hidden;
   }
 
   body[data-mobile-tab="staff"] .main {
     display: none;
   }
 
-  body[data-mobile-tab="staff"] .sidebar .sidebar-section:first-of-type,
+  body[data-mobile-tab="staff"] .constraints-section,
   body[data-mobile-tab="staff"] .sidebar-footer,
   body[data-mobile-tab="staff"] .sidebar .field-hint {
     display: none;
@@ -1088,21 +1089,18 @@ input:focus, select:focus {
   }
 
   body[data-mobile-tab="staff"] .sidebar-header,
-  body[data-mobile-tab="staff"] .sidebar-section:not(:last-of-type) {
+  body[data-mobile-tab="staff"] .children-section,
+  body[data-mobile-tab="staff"] .staff-section > h2,
+  body[data-mobile-tab="staff"] .staff-section > .btn {
     flex-shrink: 0;
   }
 
-  body[data-mobile-tab="staff"] .sidebar-section:last-of-type {
-    flex: 1 1 auto;
-    min-height: 16rem;
+  body[data-mobile-tab="staff"] .staff-section {
+    flex: 1 1 0;
+    min-height: 0;
     display: flex;
     flex-direction: column;
     overflow: hidden;
-  }
-
-  body[data-mobile-tab="staff"] .sidebar-section:last-of-type > h2,
-  body[data-mobile-tab="staff"] .sidebar-section:last-of-type > .btn {
-    flex-shrink: 0;
   }
 
   .staff-item {
