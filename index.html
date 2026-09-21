@@ -35,12 +35,20 @@
 
       <div class="sidebar-section">
         <h2>園児数（今月の基本）</h2>
-        <label class="field-label">0歳児</label>
-        <input type="number" id="ch-under1" min="0" max="999" class="children-input">
-        <label class="field-label">1〜2歳児</label>
-        <input type="number" id="ch-age1_2" min="0" max="999" class="children-input">
-        <label class="field-label">3〜5歳児</label>
-        <input type="number" id="ch-age3_5" min="0" max="999" class="children-input">
+        <div class="children-fields">
+          <div class="children-field">
+            <label class="field-label" for="ch-under1">0歳児</label>
+            <input type="number" id="ch-under1" min="0" max="999" class="children-input" inputmode="numeric">
+          </div>
+          <div class="children-field">
+            <label class="field-label" for="ch-age1_2">1〜2歳児</label>
+            <input type="number" id="ch-age1_2" min="0" max="999" class="children-input" inputmode="numeric">
+          </div>
+          <div class="children-field">
+            <label class="field-label" for="ch-age3_5">3〜5歳児</label>
+            <input type="number" id="ch-age3_5" min="0" max="999" class="children-input" inputmode="numeric">
+          </div>
+        </div>
         <p class="children-summary">合計 <strong id="ch-total">0</strong>人</p>
         <p class="children-summary" id="ch-required"></p>
         <button class="btn btn-primary btn-block btn-touch" id="btn-save-children" type="button">園児数を保存</button>
@@ -68,7 +76,12 @@
           <button class="btn btn-icon btn-touch" id="btn-day-next" aria-label="次日">▶</button>
         </div>
         <div class="day-view-metrics" id="day-view-metrics"></div>
-        <button class="btn btn-block btn-touch day-children-btn" id="btn-edit-day-children" type="button">📊 この日の園児数を編集</button>
+        <div class="day-filter" id="day-filter" role="tablist" aria-label="表示の絞り込み">
+          <button class="day-filter-btn active" data-filter="all" type="button">全員</button>
+          <button class="day-filter-btn" data-filter="work" type="button">出勤</button>
+          <button class="day-filter-btn" data-filter="off" type="button">休み</button>
+        </div>
+        <button class="btn btn-block btn-touch day-children-btn" id="btn-edit-day-children" type="button">この日の園児数を編集</button>
         <ul class="day-staff-list" id="day-staff-list"></ul>
       </section>
 
@@ -91,9 +104,9 @@
 
       <div id="constraint-panel" class="constraint-panel"></div>
       <div class="legend" id="legend"></div>
+      <p class="scroll-hint mobile-only">表は左右にスワイプして日付を表示できます</p>
 
       <div class="schedule-wrap">
-        <p class="scroll-hint mobile-only">← 左右にスワイプ →</p>
         <table class="schedule-table">
           <thead id="schedule-head"></thead>
           <tbody id="schedule-body"></tbody>
