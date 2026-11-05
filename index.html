@@ -3160,6 +3160,7 @@ let ghCfg = loadGhCfg();
 let ghSha = null;
 let ghPushTimer = null;
 let ghPushInFlight = null;
+let ghPushQueued = false;
 let ghSyncState = "off";
 let ghLastMsg = "";
 let ghPullInFlight = null;
@@ -3208,6 +3209,16 @@ function b64Decode(b64) {
 
 function stateJsonForCloud() {
   return JSON.stringify(state);
+}
+
+function stateContentKey(s) {
+  try {
+    var copy = deepClone(s || {});
+    delete copy.updatedAt;
+    return JSON.stringify(copy);
+  } catch (e) {
+    return "";
+  }
 }
 
 /* ===== クラウド競合 — フィールド単位マージ（updatedAt だけに頼らない） ===== */
@@ -4321,7 +4332,8 @@ function mergeCloudStates(local, remote) {
   if (hasPinnedLiveSeason(picked.primary)) {
     primary.liveSeasonOverride = deepClone(picked.primary.liveSeasonOverride);
   }
-  primary.updatedAt = Math.max(local.updatedAt || 0, remote.updatedAt || 0, Date.now());
+  // updatedAt は内容が変わったときだけ進める（Date.now() すると起動のたび空 push になる）
+  primary.updatedAt = Math.max(local.updatedAt || 0, remote.updatedAt || 0);
   return normalizeState(primary);
 }
 
@@ -4362,7 +4374,7 @@ function mergeCloudStatesRemoteFirst(local, remote) {
   if (hasPinnedLiveSeason(picked.primary)) {
     merged.liveSeasonOverride = deepClone(picked.primary.liveSeasonOverride);
   }
-  merged.updatedAt = Math.max(local.updatedAt || 0, remote.updatedAt || 0, Date.now());
+  merged.updatedAt = Math.max(local.updatedAt || 0, remote.updatedAt || 0);
   return normalizeState(merged);
 }
 
@@ -4504,7 +4516,11 @@ async function recoverReviewedMembersFromGithubHistory(opts) {
 
 async function cloudPush() {
   if (!ghReady()) { setSyncState("off"); return false; }
-  if (ghPushInFlight) return ghPushInFlight;
+  if (ghPushInFlight) {
+    // 送信中に星取などを追加保存したら、完了後にもう一度 push する
+    ghPushQueued = true;
+    return ghPushInFlight;
+  }
   setSyncState("syncing");
   ghPushInFlight = (async function() {
     try {
@@ -4512,8 +4528,14 @@ async function cloudPush() {
       var remoteBeforePush = null;
       try { remoteBeforePush = await cloudPull(); } catch (pullErr) { remoteBeforePush = null; }
       if (remoteBeforePush) {
+        var remoteKey = stateContentKey(remoteBeforePush);
         var mergedPush = mergeCloudStates(state, remoteBeforePush);
         state = mergedPush;
+        saveLocal();
+        if (stateContentKey(state) === remoteKey) {
+          setSyncState("synced", "最新 " + formatConfirmDate(Date.now()));
+          return true;
+        }
         state.updatedAt = Date.now();
         saveLocal();
       }
@@ -4539,6 +4561,8 @@ async function cloudPush() {
           var merged409 = mergeCloudStates(state, remote409);
           applyMergedCloudState(merged409);
           mergedOn409 = true;
+          state.updatedAt = Date.now();
+          saveLocal();
           ghSha = await ghGetSha();
           body.content = b64Encode(stateJsonForCloud());
           if (ghSha) body.sha = ghSha; else delete body.sha;
@@ -4561,6 +4585,10 @@ async function cloudPush() {
       return false;
     } finally {
       ghPushInFlight = null;
+      if (ghPushQueued) {
+        ghPushQueued = false;
+        cloudPush();
+      }
     }
   })();
   return ghPushInFlight;
@@ -4746,7 +4774,8 @@ function saveState(immediate) {
 }
 
 function getLeague(id) {
-  var leagues = getAwardsCtx().leagues;
+  // 星取の勝敗は現行（または閲覧中アーカイブ）へ書く。表彰タブの一時コンテキストには書かない。
+  var leagues = getActiveContext().leagues;
   for (var i = 0; i < leagues.length; i++) {
     if (leagues[i].id === id) return leagues[i];
   }
@@ -10351,11 +10380,13 @@ function modalSet(r, winnerId) {
     else setPlayoffResult(bucket, modalCtx.idA, modalCtx.idB, stampResult({ r: r, w: winnerId }));
   } else {
     const league = getLeague(currentLeagueId);
+    if (!league) { showToast("リーグを読み込めませんでした。ページを再読み込みしてください"); return; }
     if (!r) setResult(league, modalCtx.idA, modalCtx.idB, null);
     else if (r === "draw") setResult(league, modalCtx.idA, modalCtx.idB, stampResult({ r: "draw", w: null }));
     else setResult(league, modalCtx.idA, modalCtx.idB, stampResult({ r: r, w: winnerId }));
   }
-  saveState();
+  // 星取は即時保存（送信中なら完了後に再 push）
+  saveState(true);
   closeModal();
   showToast("更新しました ✓");
   render();
