@@ -31,7 +31,7 @@ from pathlib import Path
 
 BASE = "https://app-team.sposuru.com"
 ATT_GROUPS = {"小学生", "未就学"}
-TITLE_OK = "柔道クラス"
+TITLE_RE = re.compile(r"柔道クラス|キッズクラス")
 
 
 def require_env(name: str) -> str:
@@ -86,7 +86,6 @@ def advanced_search(opener, start: str, finish: str) -> None:
         ("start_date", start),
         ("finish_date", finish),
         ("is_display_all", "1"),
-        ("title", "柔道クラス"),
         ("team_groups[]", "8063"),  # 未就学
         ("team_groups[]", "8054"),  # 小学生
         ("status[]", "1"),  # 出席
@@ -165,8 +164,14 @@ def normalize_name(name: str) -> str:
     return re.sub(r"\s+", "", (name or "").strip())
 
 
-def session_key(name: str, group: str, scheduled: str, title: str) -> str:
-    return f"{normalize_name(name)}|{group}|{scheduled}|{title}"
+def session_day_key(name: str, scheduled: str) -> str:
+    """Same calendar day counts once, even if multiple classes."""
+    m = re.match(r"(\d{4})[\/\-年](\d{1,2})[\/\-月](\d{1,2})", scheduled or "")
+    if m:
+        day = f"{int(m.group(1)):04d}-{int(m.group(2)):02d}-{int(m.group(3)):02d}"
+    else:
+        day = (scheduled or "").strip()
+    return f"{normalize_name(name)}|{day}"
 
 
 def counts_from_csv(path: Path) -> dict[str, int]:
@@ -180,9 +185,9 @@ def counts_from_csv(path: Path) -> dict[str, int]:
         status = (r.get("出欠状況") or "").strip()
         name = (r.get("会員名") or "").strip()
         sched = (r.get("出欠予定日時") or "").strip()
-        if group not in ATT_GROUPS or title != TITLE_OK or status != "出席" or not name:
+        if group not in ATT_GROUPS or not TITLE_RE.search(title) or status != "出席" or not name:
             continue
-        key = session_key(name, group, sched, title)
+        key = session_day_key(name, sched)
         if key in seen:
             continue
         seen.add(key)

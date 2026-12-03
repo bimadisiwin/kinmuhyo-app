@@ -5092,7 +5092,7 @@ function getStripeCheckGroupsForMember(def, member, targetLevel, memberFacing) {
   });
 }
 
-var STRIPE_ATTENDANCE_NOTE = "※ 柔道クラス出席はスポスル取込の通算です（随時更新）。前回合格から、次のストライプまでの固定目安回数で表示します（早く合格しても次の目標回数は同じです）。審査の合否は指導員が心技体を総合して判定します。";
+var STRIPE_ATTENDANCE_NOTE = "※ 柔道クラス・キッズクラスの出席はスポスル取込の通算です（同日の複数クラスは1回。随時更新）。前回合格から、次のストライプまでの固定目安回数で表示します（早く合格しても次の目標回数は同じです）。審査の合否は指導員が心技体を総合して判定します。";
 var STRIPE_ATTENDANCE_NOTE_KID = "稽古に来た回数は、だいたいの目安です。ストライプをもらえるかは、先生が稽古を見て決めます。人より早くても遅くても、自分のペースで大丈夫です。";
 
 function getStripeLevelDef(level) {
@@ -6136,7 +6136,9 @@ function sposuruBaselineKey(name) {
 }
 
 function buildSposuruSessionKey(name, group, scheduledAt, title) {
-  return sposuruBaselineKey(name) + "|" + (group || "") + "|" + (scheduledAt || "") + "|" + (title || "");
+  // 同日複数クラス（柔道／キッズ等）は1回。日付（YYYY-MM-DD）単位で重複排除する。
+  var day = normalizeEnrolledDate(scheduledAt) || String(scheduledAt || "").trim();
+  return sposuruBaselineKey(name) + "|" + day;
 }
 
 function getSposuruScheduleColIdx(cols) {
@@ -6227,7 +6229,8 @@ function normalizeEnrolledDate(raw) {
 
 var SPOSURU_ROSTER_GROUPS = ["小学生", "未就学", "中学生", "高校生以上"];
 var SPOSURU_ATTENDANCE_GROUPS = ["小学生", "未就学"];
-var SPOSURU_IMPORT_TITLE = "柔道クラス";
+// 出席に数えるクラス名（部分一致）。同日の複数クラスは1回に換算する。
+var SPOSURU_IMPORT_TITLE_RE = /柔道クラス|キッズクラス/;
 
 function inferMemberTrack(group, explicitTrack) {
   if (explicitTrack === "senior" || explicitTrack === "junior" || explicitTrack === "staff") return explicitTrack;
@@ -6266,7 +6269,7 @@ function isSposuruImportGroup(groupName) {
 }
 
 function isSposuruImportTitle(title) {
-  return (title || "").trim() === SPOSURU_IMPORT_TITLE;
+  return SPOSURU_IMPORT_TITLE_RE.test((title || "").trim());
 }
 
 function detectSposuruColumns(headers) {
@@ -6351,9 +6354,12 @@ function collectSposuruSessions(lines, start, delim, cols, cutoffDate) {
 }
 
 function sessionsToCountRows(sessions) {
-  var counts = {}, groups = {}, enrolled = {}, i, s;
+  var counts = {}, groups = {}, enrolled = {}, seenDay = {}, i, s, dayKey;
   for (i = 0; i < sessions.length; i++) {
     s = sessions[i];
+    dayKey = (s.sessionKey || (sposuruBaselineKey(s.name) + "|" + (s.rowDate || s.scheduledAt || i)));
+    if (seenDay[dayKey]) continue;
+    seenDay[dayKey] = true;
     counts[s.name] = (counts[s.name] || 0) + 1;
     if (s.group) groups[s.name] = s.group;
     if (s.enrolledAt && (!enrolled[s.name] || s.enrolledAt < enrolled[s.name])) enrolled[s.name] = s.enrolledAt;
@@ -7032,7 +7038,7 @@ function renderSposuruSyncCard() {
   return '<div class="card">' +
     '<div class="card-title">スポスル連携（出席自動取込）</div>' +
     '<p style="font-size:.66rem;color:var(--muted);margin:-4px 0 10px;line-height:1.45">' +
-    "スポスル「スケジュール・出欠 → 出欠確認・登録」から出したCSVをドロップで取込（随時更新）。<b>「小学生」「未就学」「中学生」「高校生以上」</b>を館員台帳に反映。<b>出席加算</b>は「小学生」「未就学」× タイトル「柔道クラス」のみ。<b>出欠予定日が取込日（今日）以前</b>の分だけ加算します。最新に揃えるときは「全置換」にチェックしてください。</p>" +
+    "スポスル「スケジュール・出欠 → 出欠確認・登録」から出したCSVをドロップで取込（随時更新）。<b>「小学生」「未就学」「中学生」「高校生以上」</b>を館員台帳に反映。<b>出席加算</b>は「小学生」「未就学」× タイトル「柔道クラス」「キッズクラス」（同日複数クラスは1回）。<b>出欠予定日が取込日（今日）以前</b>の分だけ加算します。最新に揃えるときは「全置換」にチェックしてください。</p>" +
     alertHtml +
     '<label style="display:flex;align-items:flex-start;gap:8px;font-size:.72rem;margin:0 0 10px;line-height:1.45;cursor:pointer">' +
     '<input type="checkbox" id="sposuruReplaceAll" style="margin-top:2px">' +
@@ -7274,7 +7280,7 @@ function renderStripeReviewModal(member, targetLevel) {
     '<p style="font-size:.66rem;color:var(--muted);margin:6px 0;line-height:1.45">' + esc(def.theme) + " ／ " + esc(def.leagueHint) + "</p>" +
     renderInstructorMessagePreview(member) +
     eligHtml +
-    '<p style="font-size:.62rem;color:var(--muted);margin:0 0 8px;line-height:1.45">柔道クラス出席はスポスル取込の通算です（随時更新）。受験資格の出席目安は、前回合格からの固定回数です（早く合格しても次の目標回数は同じ）。累計目安（8／24／48…回）は指導員向けの参考です。' + JLEAGUE_GEAR_NOTE + '</p>' +
+    '<p style="font-size:.62rem;color:var(--muted);margin:0 0 8px;line-height:1.45">柔道クラス・キッズクラス出席はスポスル取込の通算です（同日複数クラスは1回・随時更新）。受験資格の出席目安は、前回合格からの固定回数です（早く合格しても次の目標回数は同じ）。累計目安（8／24／48…回）は指導員向けの参考です。' + JLEAGUE_GEAR_NOTE + '</p>' +
     (latestReview ? '<p style="font-size:.66rem;color:var(--accent2);margin:8px 0 6px">前回の○×を読み込みました（' + esc(formatConfirmDate(latestReview.at)) + "）</p>" : "") +
     '<p style="font-size:.66rem;color:var(--muted);margin:0 0 8px">各項目を ○ / × で判定してください。授与式以外でも随時記録できます（保留は履歴に残ります）</p>' +
     groupsHtml +

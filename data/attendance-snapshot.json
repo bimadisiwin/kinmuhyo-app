@@ -1,134 +1,150 @@
 {
   "version": 1,
   "source": "sposuru",
-  "exportedAt": "2026-12-03T19:51:23+09:00",
+  "exportedAt": "2026-12-03T19:55:59+09:00",
   "cutoffDate": "2026-12-03",
-  "uniqueSessions": 1356,
+  "uniqueSessions": 1499,
+  "rule": "柔道クラス|キッズクラス／同日1回",
   "members": [
     {
       "sposuruName": "武元 恵菜",
-      "attendanceCount": 98,
-      "group": "小学生"
-    },
-    {
-      "sposuruName": "有木 大晴",
-      "attendanceCount": 78,
-      "group": "小学生"
-    },
-    {
-      "sposuruName": "有木 大翔",
-      "attendanceCount": 78,
-      "group": "小学生"
-    },
-    {
-      "sposuruName": "有木 大智",
-      "attendanceCount": 76,
+      "attendanceCount": 99,
       "group": "小学生"
     },
     {
       "sposuruName": "有田 結平",
-      "attendanceCount": 76,
+      "attendanceCount": 93,
       "group": "未就学"
     },
     {
       "sposuruName": "有田 心平",
-      "attendanceCount": 76,
+      "attendanceCount": 92,
+      "group": "小学生"
+    },
+    {
+      "sposuruName": "有木 大晴",
+      "attendanceCount": 83,
+      "group": "小学生"
+    },
+    {
+      "sposuruName": "有木 大智",
+      "attendanceCount": 82,
+      "group": "小学生"
+    },
+    {
+      "sposuruName": "有木 大翔",
+      "attendanceCount": 82,
       "group": "小学生"
     },
     {
       "sposuruName": "大牟田 将心",
-      "attendanceCount": 74,
-      "group": "小学生"
-    },
-    {
-      "sposuruName": "松元 心優",
-      "attendanceCount": 74,
-      "group": "小学生"
-    },
-    {
-      "sposuruName": "松元 優花",
-      "attendanceCount": 74,
+      "attendanceCount": 78,
       "group": "小学生"
     },
     {
       "sposuruName": "福永 悠太",
-      "attendanceCount": 71,
+      "attendanceCount": 76,
       "group": "未就学"
     },
     {
-      "sposuruName": "西村 光愛",
-      "attendanceCount": 70,
+      "sposuruName": "池畑 湊翔",
+      "attendanceCount": 75,
       "group": "小学生"
     },
     {
-      "sposuruName": "今村 聡友",
-      "attendanceCount": 69,
+      "sposuruName": "松元 心優",
+      "attendanceCount": 75,
+      "group": "小学生"
+    },
+    {
+      "sposuruName": "松元 優花",
+      "attendanceCount": 75,
+      "group": "小学生"
+    },
+    {
+      "sposuruName": "西村 光愛",
+      "attendanceCount": 73,
       "group": "小学生"
     },
     {
       "sposuruName": "福永 笑子",
-      "attendanceCount": 69,
+      "attendanceCount": 73,
       "group": "小学生"
     },
     {
-      "sposuruName": "池畑 湊翔",
-      "attendanceCount": 61,
-      "group": "小学生"
-    },
-    {
-      "sposuruName": "西村 愛結",
-      "attendanceCount": 51,
+      "sposuruName": "今村 聡友",
+      "attendanceCount": 71,
       "group": "小学生"
     },
     {
       "sposuruName": "山本 梛義",
-      "attendanceCount": 46,
+      "attendanceCount": 56,
+      "group": "小学生"
+    },
+    {
+      "sposuruName": "西村 愛結",
+      "attendanceCount": 54,
       "group": "小学生"
     },
     {
       "sposuruName": "郡山 悠",
-      "attendanceCount": 43,
-      "group": "小学生"
-    },
-    {
-      "sposuruName": "北原 蒼士",
-      "attendanceCount": 24,
-      "group": "小学生"
-    },
-    {
-      "sposuruName": "北原 煌士",
-      "attendanceCount": 23,
+      "attendanceCount": 45,
       "group": "小学生"
     },
     {
       "sposuruName": "米倉 大登",
-      "attendanceCount": 22,
+      "attendanceCount": 34,
       "group": "未就学"
     },
     {
+      "sposuruName": "北原 蒼士",
+      "attendanceCount": 26,
+      "group": "小学生"
+    },
+    {
+      "sposuruName": "北原 煌士",
+      "attendanceCount": 26,
+      "group": "小学生"
+    },
+    {
       "sposuruName": "豊永 英里香",
-      "attendanceCount": 19,
+      "attendanceCount": 20,
       "group": "小学生"
     },
     {
       "sposuruName": "豊永 光",
-      "attendanceCount": 19,
+      "attendanceCount": 20,
       "group": "小学生"
     },
     {
       "sposuruName": "東郷 千咲",
-      "attendanceCount": 17,
+      "attendanceCount": 18,
       "group": "小学生"
     },
     {
       "sposuruName": "宮内 隆乃介",
-      "attendanceCount": 9,
+      "attendanceCount": 17,
       "group": "未就学"
+    },
+    {
+      "sposuruName": "藤村 泰至",
+      "attendanceCount": 10,
+      "group": "小学生"
+    },
+    {
+      "sposuruName": "森山 叶大",
+      "attendanceCount": 9,
+      "group": "小学生"
     },
     {
       "sposuruName": "山口 乃華",
       "attendanceCount": 8,
       "group": "小学生"
+    },
+    {
+      "sposuruName": "藤村 朱里",
+      "attendanceCount": 6,
+      "group": "未就学"
     },
     {
       "sposuruName": "山口 優心",
@@ -146,18 +162,8 @@
       "group": "小学生"
     },
     {
-      "sposuruName": "森山 叶大",
-      "attendanceCount": 5,
-      "group": "小学生"
-    },
-    {
-      "sposuruName": "藤村 泰至",
-      "attendanceCount": 4,
-      "group": "小学生"
-    },
-    {
       "sposuruName": "齊藤 大粋",
-      "attendanceCount": 2,
+      "attendanceCount": 3,
       "group": "小学生"
     },
     {

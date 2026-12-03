@@ -19,9 +19,11 @@ def main() -> int:
         status = (r.get("出欠状況") or "").strip()
         name = (r.get("会員名") or "").strip()
         sched = (r.get("出欠予定日時") or "").strip()
-        if group not in ("小学生", "未就学") or title != "柔道クラス" or status != "出席":
+        if group not in ("小学生", "未就学") or not re.search(r"柔道クラス|キッズクラス", title) or status != "出席":
             continue
-        key = f"{normalize(name)}|{group}|{sched}|{title}"
+        m = re.match(r"(\d{4})[\/\-年](\d{1,2})[\/\-月](\d{1,2})", sched or "")
+        day = f"{int(m.group(1)):04d}-{int(m.group(2)):02d}-{int(m.group(3)):02d}" if m else (sched or "")
+        key = f"{normalize(name)}|{day}"
         if key in seen:
             continue
         seen.add(key)
