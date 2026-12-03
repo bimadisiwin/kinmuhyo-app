@@ -4217,9 +4217,19 @@ async function applyMemberSeasonSnapshotIfNeeded(s) {
   }
 }
 
-// 春＝プレリーグのみ、夏以降＝J1/J2/J3のみにリーグ構成を揃える。
+// 春＝プレ＋中学部、夏以降＝J1/J2/J3＋中学部にリーグ構成を揃える。
 function leaguesForSeasonKey(seasonKey) {
-  return seasonKey === "spring" ? ["pre"] : ["j1", "j2", "j3"];
+  return seasonKey === "spring" ? ["pre", "chu"] : ["j1", "j2", "j3", "chu"];
+}
+
+function ensureJuniorHighLeague(s) {
+  if (!s || !Array.isArray(s.leagues)) return s;
+  var allowed = leaguesForSeasonKey(s.seasonKey);
+  if (allowed.indexOf("chu") === -1) return s;
+  var exists = s.leagues.some(function(l) { return l && l.id === "chu"; });
+  if (exists) return s;
+  s.leagues.push({ id: "chu", name: "中学部", players: [], results: {} });
+  return s;
 }
 
 function playedCountInLeague(league, playerId) {
@@ -4269,12 +4279,16 @@ function enforceSeasonLeagueShape(s) {
   if (Array.isArray(s.leagues)) {
     var allowed = leaguesForSeasonKey(s.seasonKey);
     s.leagues = s.leagues.filter(function(l) { return allowed.indexOf(l.id) !== -1; });
+    ensureJuniorHighLeague(s);
   }
   if (Array.isArray(s.archives)) {
     s.archives.forEach(function(a) {
       if (!a || !Array.isArray(a.leagues)) return;
       var archAllowed = leaguesForSeasonKey(a.seasonKey);
       a.leagues = a.leagues.filter(function(l) { return archAllowed.indexOf(l.id) !== -1; });
+      if (archAllowed.indexOf("chu") !== -1 && !a.leagues.some(function(l) { return l && l.id === "chu"; })) {
+        a.leagues.push({ id: "chu", name: "中学部", players: [], results: {} });
+      }
     });
   }
   return s;
@@ -5774,8 +5788,9 @@ function renderSeniorMyProgressPage(rosterId) {
     '<div class="card my-progress-comment-card">' +
     '<div class="card-title">指導員からのメッセージ</div>' +
     msgHtml +
-    '<p class="my-progress-note">※ 中学生以上はストライプ・Jリーグの対象外です。目標と指導員メッセージをここで確認できます。</p>' +
+    '<p class="my-progress-note">※ 中学生以上はストライプ・小学生Jリーグ（J1〜J3）の対象外です。中学部リーグの結果は下で確認できます。</p>' +
     "</div>" +
+    '<div class="card"><div class="card-title">道場内リーグの結果</div>' + renderMyProgressLeagueStats(member.id) + "</div>" +
     renderMyAwardsSection(member) +
     '<div class="card"><div class="card-title">履歴（メッセージ）</div>' + renderMyProgressReviewHistory(member) + "</div>" +
     '<div class="card"><button type="button" class="btn btn-ghost btn-block" data-action="logoutMember">確認を終了する</button></div>';
