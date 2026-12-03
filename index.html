@@ -3188,9 +3188,10 @@ function b64Encode(str) {
   if (typeof TextEncoder !== "undefined") {
     var bytes = new TextEncoder().encode(str);
     var bin = "";
-    var step = 0x8000;
+    // iOS Safari は apply 引数上限が厳しめなので小さめに分割する
+    var step = 0x2000;
     for (var i = 0; i < bytes.length; i += step) {
-      bin += String.fromCharCode.apply(null, bytes.subarray(i, i + step));
+      bin += String.fromCharCode.apply(null, bytes.subarray(i, Math.min(i + step, bytes.length)));
     }
     return btoa(bin);
   }
@@ -5379,6 +5380,8 @@ function normalizeReviewEntry(r) {
   if (out.result === "pass" && out.attendanceAtPass != null) {
     out.attendanceAtPass = Math.max(0, parseInt(out.attendanceAtPass, 10) || 0);
   }
+  // 表示用スナップショットは保存不要（再生成可能）。残すと同期データが肥大化する。
+  if (out.checkLabels) delete out.checkLabels;
   return out;
 }
 
@@ -7394,7 +7397,6 @@ function submitStripeReview(result) {
     targetLevel: targetLevel,
     result: result,
     checks: checks,
-    checkLabels: buildStripeCheckLabelsSnapshot(def, checks, m, targetLevel),
     checkSummary: summary,
     safetyOk: validation.ok,
     memo: prependSeasonHeader(memo, getCurrentPeriodKey())
