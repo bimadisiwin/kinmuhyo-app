@@ -1835,7 +1835,7 @@ body.embedded:not(.member-mode) .cell-btn:not(.empty) {
       <div class="sub" id="seasonLabel">2026年度 春シーズン</div>
     </div>
     <div class="header-actions no-print">
-      <button type="button" class="btn btn-secondary btn-sm member-me-only" id="btnMyProgress">🎗 マイ進捗</button>
+      <button type="button" class="btn btn-secondary btn-sm member-me-only" id="btnMyProgress">🎗 成長ノート</button>
       <button type="button" class="btn btn-secondary btn-sm btn-master admin-only" id="btnMasterSettings">📋 マスター</button>
       <button type="button" class="btn btn-primary btn-sm admin-only" id="btnExportImage">🖼 画像保存</button>
       <button type="button" class="btn btn-primary btn-sm admin-only" id="btnExportPDF">📄 PDF保存</button>
@@ -1843,7 +1843,7 @@ body.embedded:not(.member-mode) .cell-btn:not(.empty) {
   </div>
   <div class="header-meta no-print">
     <div class="sub" id="archiveBanner" style="display:none;font-size:.72rem;background:rgba(255,255,255,.15);padding:4px 8px;border-radius:8px"></div>
-    <div class="sub member-me-only" id="memberHint" style="display:none;font-size:.72rem;opacity:.85">👀 会員閲覧（🎗マイ進捗／🎯マイ目標は上のボタンから）</div>
+    <div class="sub member-me-only" id="memberHint" style="display:none;font-size:.72rem;opacity:.85">👀 会員閲覧（🎗成長ノートは上のボタンから）</div>
     <button type="button" class="sync-status admin-only" id="syncStatus" style="display:inline-block;font-size:.72rem;font-weight:700;cursor:pointer;background:transparent;border:none;color:inherit;padding:4px 0">☁︎ 同期オフ</button>
   </div>
 </header>
@@ -1898,7 +1898,7 @@ body.embedded:not(.member-mode) .cell-btn:not(.empty) {
       <input id="memberLoginInput" name="login" type="text" inputmode="text" enterkeyhint="go" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="例：ゆうすけ0610">
     </div>
     <p id="memberLoginError" style="display:none;font-size:.72rem;color:#b83232;margin:8px 0 0"></p>
-    <p id="memberLoginModalNote" style="font-size:.64rem;color:var(--muted);line-height:1.45;margin:10px 0 0">※ 小学生は🎗マイ進捗（ストライプ・出席）、中学生以上は🎯マイ目標（今シーズンの目標・指導員メッセージ）の確認に使います。順位表・星取表は入力なしで閲覧できます。</p>
+    <p id="memberLoginModalNote" style="font-size:.64rem;color:var(--muted);line-height:1.45;margin:10px 0 0">※ 🎗成長ノートで確認します。小学生・未就学はストライプ・出席、中学生以上は指導員からのフィードバックが中心です。順位表・星取表は入力なしで閲覧できます。</p>
     <div style="display:flex;flex-direction:column;gap:8px;margin-top:14px">
       <button type="submit" class="btn btn-primary btn-block" data-action="submitMemberLogin">確認する</button>
       <button type="button" class="btn btn-ghost btn-block" data-action="closeMemberLogin">あとで（順位表を見る）</button>
@@ -2305,11 +2305,7 @@ function syncSeniorMemberUI() {
 }
 
 function getMemberProgressButtonLabel() {
-  if (myRosterId) {
-    var m = findRosterMember(myRosterId);
-    if (m && isSeniorMember(m)) return "🎯 マイ目標";
-  }
-  return "🎗 マイ進捗";
+  return "🎗 成長ノート";
 }
 
 function updateMemberProgressUI() {
@@ -2340,12 +2336,10 @@ function updateMemberHint() {
   if (myRosterId) {
     var m = findRosterMember(myRosterId);
     hint.textContent = m
-      ? (isSeniorMember(m)
-        ? "👀 " + m.name + "さんの目標・メッセージを確認中"
-        : "👀 " + m.name + "さんとして確認中（マイ進捗）")
-      : "👀 マイ進捗確認中";
+      ? "👀 " + m.name + "さんの成長ノートを確認中"
+      : "👀 成長ノート確認中";
   } else {
-    hint.textContent = "👀 会員閲覧（🎗マイ進捗／🎯マイ目標は上のボタンから）";
+    hint.textContent = "👀 会員閲覧（🎗成長ノートは上のボタンから）";
   }
 }
 
@@ -2436,25 +2430,20 @@ function submitMemberLogin() {
     if (input) input.value = "";
     setView("myprogress");
     var m = findRosterMember(data.rosterId);
-    showToast((m ? m.name : "") + "さんの" + (m && isSeniorMember(m) ? "目標・メッセージ" : "マイ進捗") + "を表示します ✓");
+    showToast((m ? m.name : "") + "さんの成長ノートを表示します ✓");
   }).catch(function(err) {
     openMemberLoginModal(err.message || "ログインに失敗しました");
   });
 }
 
 function logoutMemberSession() {
-  var wasSenior = false;
-  if (myRosterId) {
-    var prev = findRosterMember(myRosterId);
-    wasSenior = !!(prev && isSeniorMember(prev));
-  }
   clearMemberSessionRosterId();
   myRosterId = "";
   document.body.className = document.body.className.replace(/\s*has-my-roster/g, "").replace(/\s*senior-member/g, "");
   updateMemberProgressUI();
   if (currentView === "myprogress") setView("main");
   else render();
-  showToast(wasSenior ? "マイ目標の確認を終了しました" : "マイ進捗の確認を終了しました");
+  showToast("成長ノートの確認を終了しました");
 }
 
 function detectMemberMode() {
@@ -6021,37 +6010,27 @@ function renderMyAwardsSection(member) {
 function renderSeniorMyProgressPage(rosterId) {
   var member = findRosterMember(rosterId);
   if (!member) return renderMyProgressInvalidPage();
-  var periodKey = member.personalGoalPeriodKey || getCurrentPeriodKey();
-  var periodLabel = formatSeasonLabelFromPeriodKey(periodKey);
-  var goal = (member.personalGoal || "").trim();
   var instructorMsg = getInstructorMessageForMember(member);
-  var goalHtml = goal
-    ? '<div class="my-progress-goal-body">' + esc(goal) + "</div>"
-    : '<p style="font-size:.82rem;color:var(--muted);margin:0;line-height:1.6">今シーズンの目標は、指導員と一緒に設定します。</p>';
   var msgHtml = instructorMsg
     ? '<div class="my-progress-comment-body">' + esc(instructorMsg.text) + "</div>" +
       (instructorMsg.at ? '<div style="font-size:.62rem;color:var(--muted);margin-top:8px">' + esc(formatConfirmDate(instructorMsg.at)) + " 更新</div>" : "")
-    : '<p style="font-size:.82rem;color:var(--muted);margin:0;line-height:1.6">指導員からのメッセージはまだありません。</p>';
-  return '<div class="print-title">🎯 ' + esc(member.name) + "さんの目標 ｜ " + esc(getActiveContext().seasonLabel) + "</div>" +
+    : '<p style="font-size:.82rem;color:var(--muted);margin:0;line-height:1.6">指導員からのフィードバックはまだありません。</p>';
+  return '<div class="print-title">🎗 ' + esc(member.name) + "さんの成長ノート ｜ " + esc(getActiveContext().seasonLabel) + "</div>" +
     '<div class="my-progress-hero">' +
     '<div class="my-progress-hero-name">' + esc(member.name) + "さん</div>" +
     '<div class="my-progress-hero-level">' + esc(member.group || "シニア") + "</div>" +
     "</div>" +
     '<div class="card" style="background:var(--bg);border-style:dashed">' +
-    '<p style="font-size:.76rem;color:var(--muted);margin:0;line-height:1.65">指導員と一緒に決めた<strong>今シーズンの目標</strong>と、稽古を踏まえた<strong>指導員からのメッセージ</strong>を確認できます。更新はシーズンごとに行います。</p>' +
-    "</div>" +
-    '<div class="card">' +
-    '<div class="card-title">今シーズンの目標（' + esc(periodLabel) + "）</div>" +
-    goalHtml +
+    '<p style="font-size:.76rem;color:var(--muted);margin:0;line-height:1.65">稽古を踏まえた<strong>指導員からのフィードバック</strong>を確認できます。</p>' +
     "</div>" +
     '<div class="card my-progress-comment-card">' +
-    '<div class="card-title">指導員からのメッセージ</div>' +
+    '<div class="card-title my-progress-section-title">指導員からのフィードバック</div>' +
     msgHtml +
     '<p class="my-progress-note">※ 中学生以上はストライプ・小学生Jリーグ（J1〜J3）の対象外です。JCリーグの結果は下で確認できます。</p>' +
     "</div>" +
-    '<div class="card"><div class="card-title">道場内リーグの結果</div>' + renderMyProgressLeagueStats(member.id) + "</div>" +
+    '<div class="card"><div class="card-title my-progress-section-title">道場内リーグの結果</div>' + renderMyProgressLeagueStats(member.id) + "</div>" +
     renderMyAwardsSection(member) +
-    '<div class="card"><div class="card-title">履歴（メッセージ）</div>' + renderMyProgressReviewHistory(member) + "</div>" +
+    '<div class="card"><div class="card-title my-progress-section-title">これまでの記録</div>' + renderMyProgressReviewHistory(member) + "</div>" +
     '<div class="card"><button type="button" class="btn btn-ghost btn-block" data-action="logoutMember">確認を終了する</button></div>';
 }
 
@@ -8269,7 +8248,7 @@ function renderFeedbackPage() {
     ? renderFeedbackEditor(selected)
     : '<div class="feedback-empty">👆 上から選手を選んで、練習後のコメントを入力してください</div>';
   var syncHint = ghReady()
-    ? '<p style="font-size:.64rem;color:var(--muted);margin:12px 0 0;line-height:1.45">保存するとクラウドに自動同期されます。保護者は会員ページの🎗マイ進捗から確認できます。</p>'
+    ? '<p style="font-size:.64rem;color:var(--muted);margin:12px 0 0;line-height:1.45">保存するとクラウドに自動同期されます。保護者は会員ページの🎗成長ノートから確認できます。</p>'
     : '<p style="font-size:.64rem;color:#b83232;margin:12px 0 0;line-height:1.45">⚠️ クラウド同期が未設定です。📋マスターでGitHubトークンを設定してください。</p>';
   return '<div class="print-title">💬 練習フィードバック ｜ ' + esc(getActiveContext().seasonLabel) + "</div>" +
     '<div class="feedback-memo-guide">' +
