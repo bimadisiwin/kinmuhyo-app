@@ -4302,7 +4302,7 @@ function enforceSeasonLeagueShape(s) {
     var allowed = leaguesForSeasonKey(s.seasonKey);
     s.leagues = s.leagues.filter(function(l) { return allowed.indexOf(l.id) !== -1; });
     ensureJuniorHighLeague(s);
-    applyJcAutumnWinterPromotion(s);
+    applyConfiguredLeaguePlacement(s);
     s.leagues = sortLeaguesBySeasonOrder(s.leagues, s.seasonKey);
   }
   if (Array.isArray(s.archives)) {
@@ -5008,6 +5008,99 @@ function applyJcAutumnWinterPromotion(s) {
       moved++;
     }
   });
+  return moved;
+}
+
+function isJcSeniorLeaguePlayer(player, s) {
+  s = s || state;
+  if (!player) return false;
+  var m = player.rosterId ? findRosterMemberInState(s, player.rosterId) : null;
+  if (!m) return false;
+  return isSeniorMember(m);
+}
+
+function sortJcPlayersSeniorsFirst(s) {
+  s = s || state;
+  var chu = findLeagueInState(s, "chu");
+  if (!chu || !Array.isArray(chu.players)) return;
+  chu.players.sort(function(a, b) {
+    var as = isJcSeniorLeaguePlayer(a, s) ? 0 : 1;
+    var bs = isJcSeniorLeaguePlayer(b, s) ? 0 : 1;
+    if (as !== bs) return as - bs;
+    var aa = a.active === false ? 1 : 0;
+    var bb = b.active === false ? 1 : 0;
+    if (aa !== bb) return aa - bb;
+    return String(a.name || "").localeCompare(String(b.name || ""), "ja");
+  });
+}
+
+function moveRosterPlayerToLeagueInState(s, rosterId, targetLeagueId) {
+  if (!s || !rosterId || !targetLeagueId) return false;
+  var m = findRosterMemberInState(s, rosterId);
+  if (!m || isArchivedRosterMember(m)) return false;
+  var target = findLeagueInState(s, targetLeagueId);
+  if (!target) return false;
+  if (!Array.isArray(target.players)) target.players = [];
+  var changed = false;
+  var existing = null;
+  (s.leagues || []).forEach(function(league) {
+    if (!league || !Array.isArray(league.players)) return;
+    var kept = [];
+    league.players.forEach(function(p) {
+      if (!p || p.rosterId !== rosterId) {
+        kept.push(p);
+        return;
+      }
+      if (league.id === targetLeagueId) {
+        existing = p;
+        kept.push(p);
+      } else {
+        purgeLeaguePlayerResults(league, p.id);
+        changed = true;
+      }
+    });
+    league.players = kept;
+  });
+  if (existing) {
+    existing.name = m.name;
+    existing.stripes = m.stripes || 0;
+    existing.active = true;
+    return changed;
+  }
+  target.players.push({
+    id: targetLeagueId + "-" + rosterId,
+    name: m.name,
+    active: true,
+    stripes: m.stripes || 0,
+    rosterId: rosterId
+  });
+  return true;
+}
+
+/** 秋の配置: 3本→J1、しんぺい・なぎ→J2。読み込み時にも再適用して端末上書きに耐える。 */
+function applyConfiguredLeaguePlacement(s) {
+  s = s || state;
+  if (!s || !findLeagueInState(s, "j1")) return 0;
+  var moved = 0;
+  moved += applyJcAutumnWinterPromotion(s) || 0;
+
+  (s.roster || []).forEach(function(m) {
+    if (!m || isArchivedRosterMember(m)) return;
+    if (!isStripeTargetMember(m)) return;
+    if (memberQualifiesForJcPromotion(m, s.seasonKey)) return;
+    if ((m.stripes || 0) !== 3) return;
+    if (moveRosterPlayerToLeagueInState(s, m.id, "j1")) moved++;
+  });
+
+  ["しんぺい", "なぎ"].forEach(function(name) {
+    (s.roster || []).forEach(function(m) {
+      if (!m || m.name !== name || isArchivedRosterMember(m)) return;
+      if (isSeniorMember(m)) return;
+      if (moveRosterPlayerToLeagueInState(s, m.id, "j2")) moved++;
+    });
+  });
+
+  sortJcPlayersSeniorsFirst(s);
   return moved;
 }
 
@@ -6170,7 +6263,7 @@ function updateRosterMember(rosterId, field, value) {
     syncStripesFromRoster(rosterId);
   }
   if (field === "grade" || field === "stripes") {
-    applyJcAutumnWinterPromotion(state);
+    applyConfiguredLeaguePlacement(state);
   }
   saveState();
   if (field === "memberComment") {
@@ -8377,6 +8470,7 @@ function computeStats(league) {
       else stats[p.id].losses++;
     }
   }
+  const isChu = league && league.id === "chu";
   const sorted = players.map(function(p) {
     return Object.assign({}, p, stats[p.id], {
       rank: 1 + players.filter(function(q) {
@@ -8385,6 +8479,11 @@ function computeStats(league) {
       }).length
     });
   }).sort(function(a, b) {
+    if (isChu) {
+      var as = isJcSeniorLeaguePlayer(a) ? 0 : 1;
+      var bs = isJcSeniorLeaguePlayer(b) ? 0 : 1;
+      if (as !== bs) return as - bs;
+    }
     return (a.played === 0 ? 1 : 0) - (b.played === 0 ? 1 : 0) ||
       b.points - a.points ||
       a.name.localeCompare(b.name, "ja");
@@ -9993,6 +10092,11 @@ function renderGrid(league, sorted, opts) {
   sorted.forEach(p => statMap[p.id] = p);
   var totalRequired = Math.max(0, sorted.length - 1);
   const players = league.players.slice().sort(function(a, b) {
+    if (league.id === "chu") {
+      var as = isJcSeniorLeaguePlayer(a) ? 0 : 1;
+      var bs = isJcSeniorLeaguePlayer(b) ? 0 : 1;
+      if (as !== bs) return as - bs;
+    }
     const aa = a.active === false ? 1 : 0;
     const bb = b.active === false ? 1 : 0;
     if (aa !== bb) return aa - bb;
@@ -10399,10 +10503,10 @@ function applySeasonSettings() {
   state.fiscalYear = fy;
   state.season = fy;
   state.seasonId = fy + "-" + state.seasonKey;
-  var jcMoved = applyJcAutumnWinterPromotion(state);
+  var placed = applyConfiguredLeaguePlacement(state);
   saveState();
   render();
-  showToast("シーズン設定を保存しました ✓" + (jcMoved ? "（JCへ " + jcMoved + "名）" : ""));
+  showToast("シーズン設定を保存しました ✓" + (placed ? "（リーグ配置を更新）" : ""));
 }
 
 function pickSeasonKey(key) {
@@ -10469,7 +10573,7 @@ function archiveCurrentSeason() {
   state.seasonKey = next.seasonKey;
   state.season = next.fiscalYear;
   state.seasonId = next.fiscalYear + "-" + next.seasonKey;
-  var jcMoved = applyJcAutumnWinterPromotion(state);
+  var placed = applyConfiguredLeaguePlacement(state);
   pinLiveSeason(state, next.fiscalYear, next.seasonKey, entry.seasonId);
   viewingArchiveId = null;
   saveState();
@@ -10477,7 +10581,7 @@ function archiveCurrentSeason() {
   showToast(
     "アーカイブ保存 ✓ → " + nextLabel +
     (promotedCount ? "（入れ替え " + promotedCount + "名）" : "") +
-    (jcMoved ? "（JCへ " + jcMoved + "名）" : "")
+    (placed ? "（リーグ配置を更新）" : "")
   );
 }
 
