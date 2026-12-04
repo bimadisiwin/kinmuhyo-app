@@ -4219,9 +4219,23 @@ async function applyMemberSeasonSnapshotIfNeeded(s) {
   }
 }
 
-// 春＝プレ＋JC、夏以降＝J1/J2/J3＋JCにリーグ構成を揃える。
+// 春＝JC＋プレ、夏以降＝JC＋J1/J2/J3（JCはJ1より上位表示）。
 function leaguesForSeasonKey(seasonKey) {
-  return seasonKey === "spring" ? ["pre", "chu"] : ["j1", "j2", "j3", "chu"];
+  return seasonKey === "spring" ? ["chu", "pre"] : ["chu", "j1", "j2", "j3"];
+}
+
+function sortLeaguesBySeasonOrder(leagues, seasonKey) {
+  var order = leaguesForSeasonKey(seasonKey);
+  var rank = {};
+  order.forEach(function(id, i) { rank[id] = i; });
+  return (leagues || []).slice().sort(function(a, b) {
+    var ra = rank[a && a.id];
+    var rb = rank[b && b.id];
+    if (ra == null && rb == null) return 0;
+    if (ra == null) return 1;
+    if (rb == null) return -1;
+    return ra - rb;
+  });
 }
 
 function ensureJuniorHighLeague(s) {
@@ -4289,6 +4303,7 @@ function enforceSeasonLeagueShape(s) {
     s.leagues = s.leagues.filter(function(l) { return allowed.indexOf(l.id) !== -1; });
     ensureJuniorHighLeague(s);
     applyJcAutumnWinterPromotion(s);
+    s.leagues = sortLeaguesBySeasonOrder(s.leagues, s.seasonKey);
   }
   if (Array.isArray(s.archives)) {
     s.archives.forEach(function(a) {
@@ -4304,6 +4319,7 @@ function enforceSeasonLeagueShape(s) {
         });
         if (!hasChu) a.leagues.push({ id: "chu", name: "JCリーグ", players: [], results: {} });
       }
+      a.leagues = sortLeaguesBySeasonOrder(a.leagues, a.seasonKey);
     });
   }
   return s;
@@ -8179,7 +8195,8 @@ function renderStripesPage() {
     (rows || '<p style="font-size:.82rem;color:var(--muted);padding:8px">館員がいません</p>') +
     "</div>" +
     '<div class="card"><div class="card-title">リーグ参戦資格</div>' +
-    '<p style="font-size:.72rem;line-height:1.55">プレ: 0本 ／ J3: 1本以上 ／ J2: 2本以上 ／ J1: 3本以上<br>' +
+    '<p style="font-size:.72rem;line-height:1.55">プレ: 0本 ／ J3: 1本以上 ／ J2: 2本以上 ／ J1: 3本以上 ／ JC: 中学生＋（秋・冬）小6・4本以上<br>' +
+    "🏆 表示順は <b>JC → J1 → J2 → J3</b>（JCが最上位）<br>" +
     "🏆 J1はストライプ3本以上のうち、プレリーグ上位7名が昇格対象<br>" +
     "🍁❄️ 秋・冬シーズンは <b>小学6年かつストライプ4本以上</b> を <b>JCリーグ</b> へ上げます（マスターで学年を設定）<br>" +
     "⚠ は所属リーグに対してストライプ不足の警告です。</p></div>";
