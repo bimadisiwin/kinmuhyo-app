@@ -1898,7 +1898,7 @@ body.embedded:not(.member-mode) .cell-btn:not(.empty) {
       <input id="memberLoginInput" name="login" type="text" inputmode="text" enterkeyhint="go" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="例：ゆうすけ0610">
     </div>
     <p id="memberLoginError" style="display:none;font-size:.72rem;color:#b83232;margin:8px 0 0"></p>
-    <p id="memberLoginModalNote" style="font-size:.64rem;color:var(--muted);line-height:1.45;margin:10px 0 0">※ 🎗成長ノートで確認します。小学生・未就学はストライプ・出席、中学生以上は指導員からのフィードバックが中心です。順位表・星取表は入力なしで閲覧できます。</p>
+    <p id="memberLoginModalNote" style="font-size:.64rem;color:var(--muted);line-height:1.45;margin:10px 0 0">※ 🎗成長ノートは試験運用です。小学生・未就学はストライプ・出席、中学生以上は指導員からのフィードバックが中心です。順位表・星取表は入力なしで閲覧できます。</p>
     <div style="display:flex;flex-direction:column;gap:8px;margin-top:14px">
       <button type="submit" class="btn btn-primary btn-block" data-action="submitMemberLogin">確認する</button>
       <button type="button" class="btn btn-ghost btn-block" data-action="closeMemberLogin">あとで（順位表を見る）</button>
@@ -5975,9 +5975,10 @@ function renderMyProgressLeagueStats(rosterId) {
 
 function renderMemberLinkRequiredPage() {
   return '<div class="card">' +
-    '<div class="card-title my-progress-section-title">🎗 成長ノート</div>' +
+    '<div class="card-title my-progress-section-title">🎗 成長ノート（試験運用）</div>' +
     '<p style="font-size:.88rem;line-height:1.65;margin:0 0 12px">お子さまの<strong>成長を見るには、合言葉</strong>が必要です。</p>' +
     '<p style="font-size:.82rem;color:var(--muted);line-height:1.6;margin:0 0 12px">道場での<strong>名前</strong>と<strong>誕生日（4けた）</strong>を入れてね。<br>例：<strong>ゆうすけ0610</strong></p>' +
+    '<p class="my-progress-note">※ いまは試験運用です。表示や操作は、これから整えていきます。</p>' +
     '<button type="button" class="btn btn-primary btn-block" data-action="openMemberLogin">合言葉を入れる</button>' +
     "</div>";
 }
@@ -6015,13 +6016,13 @@ function renderSeniorMyProgressPage(rosterId) {
     ? '<div class="my-progress-comment-body">' + esc(instructorMsg.text) + "</div>" +
       (instructorMsg.at ? '<div style="font-size:.62rem;color:var(--muted);margin-top:8px">' + esc(formatConfirmDate(instructorMsg.at)) + " 更新</div>" : "")
     : '<p style="font-size:.82rem;color:var(--muted);margin:0;line-height:1.6">指導員からのフィードバックはまだありません。</p>';
-  return '<div class="print-title">🎗 ' + esc(member.name) + "さんの成長ノート ｜ " + esc(getActiveContext().seasonLabel) + "</div>" +
+  return '<div class="print-title">🎗 ' + esc(member.name) + "さんの成長ノート（試験運用） ｜ " + esc(getActiveContext().seasonLabel) + "</div>" +
     '<div class="my-progress-hero">' +
     '<div class="my-progress-hero-name">' + esc(member.name) + "さん</div>" +
     '<div class="my-progress-hero-level">' + esc(member.group || "シニア") + "</div>" +
     "</div>" +
     '<div class="card" style="background:var(--bg);border-style:dashed">' +
-    '<p style="font-size:.76rem;color:var(--muted);margin:0;line-height:1.65">稽古を踏まえた<strong>指導員からのフィードバック</strong>を確認できます。</p>' +
+    '<p style="font-size:.76rem;color:var(--muted);margin:0;line-height:1.65">稽古を踏まえた<strong>指導員からのフィードバック</strong>を確認できます。<br>※成長ノートは試験運用です。</p>' +
     "</div>" +
     '<div class="card my-progress-comment-card">' +
     '<div class="card-title my-progress-section-title">指導員からのフィードバック</div>' +
@@ -6078,13 +6079,14 @@ function renderMyProgressPage(rosterId) {
   var stripeStat = stripes > 0
     ? stripes + "本"
     : '<span style="font-size:.9em">まだ0本。1本目をめざそう！</span>';
-  return '<div class="print-title">🎗 ' + esc(member.name) + "さんの成長ノート ｜ " + esc(getActiveContext().seasonLabel) + "</div>" +
+  return '<div class="print-title">🎗 ' + esc(member.name) + "さんの成長ノート（試験運用） ｜ " + esc(getActiveContext().seasonLabel) + "</div>" +
     '<div class="my-progress-hero">' +
     '<div class="my-progress-hero-name">' + esc(member.name) + "さん</div>" +
     '<div class="my-progress-hero-stripes">' + renderStripeVisual(fakeP, false) + "</div>" +
     '<div class="my-progress-hero-level">' + esc(summary.label) + "</div>" +
     (summary.theme ? '<div class="my-progress-hero-theme">' + esc(summary.theme) + "</div>" : "") +
     (summary.tagline ? '<div class="my-progress-hero-tagline">' + esc(summary.tagline) + "</div>" : "") +
+    '<p class="my-progress-note" style="margin:10px 0 0">※成長ノートは試験運用です。</p>' +
     "</div>" +
     commentSection +
     '<div class="card">' +
