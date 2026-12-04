@@ -4888,6 +4888,26 @@ var LEAGUE_STRIPE_MIN = { pre: 0, j3: 1, j2: 2, j1: 3, chu: 4 };
 var JC_PROMOTION_MIN_STRIPES = 4;
 var JC_PROMOTION_GRADE = 6;
 
+// 2026年度の学年ヒント（端末同期で grade が消えても秋冬のJC昇格を維持）
+var ELEMENTARY_GRADE_HINTS = {
+  "r-pre-0": 6, // ひかる
+  "r-pre-1": 6, // だいと（有木 大翔）
+  "r-pre-2": 6, // えな
+  "r-pre-3": 6, // るあ
+  "r-pre-4": 6, // そうすけ
+  "r-pre-7": 5, // ゆいか
+  "r-pre-10": 4, // めい
+  "r-pre-11": 4, // しょうき
+  "r-pre-12": 3, // えりか
+  "r-pre-13": 3, // ちさき
+  "r-pre-14": 3, // はるか
+  "r-pre-15": 3, // みう
+  "r-pre-16": 3, // にこ
+  "r-pre-17": 2, // みなと
+  "r-pre-18": 1, // はるた
+  "r-1781841190028-633": 2 // しんぺい
+};
+
 function isJcPromotionSeasonKey(seasonKey) {
   return seasonKey === "autumn" || seasonKey === "winter";
 }
@@ -4903,12 +4923,24 @@ function formatElementaryGradeLabel(grade) {
   return g ? ("小" + g) : "";
 }
 
+function getMemberElementaryGrade(member) {
+  if (!member) return 0;
+  var g = normalizeElementaryGrade(member.grade);
+  if (g) return g;
+  var hint = ELEMENTARY_GRADE_HINTS[member.id];
+  if (hint) {
+    member.grade = hint; // 台帳へ書き戻し（次回同期で残りやすくする）
+    return hint;
+  }
+  return 0;
+}
+
 function memberQualifiesForJcPromotion(member, seasonKey) {
   if (!member || isArchivedRosterMember(member)) return false;
   if (!isJcPromotionSeasonKey(seasonKey || (state && state.seasonKey))) return false;
   if (!isStripeTargetMember(member)) return false;
   if ((member.stripes || 0) < JC_PROMOTION_MIN_STRIPES) return false;
-  return normalizeElementaryGrade(member.grade) === JC_PROMOTION_GRADE;
+  return getMemberElementaryGrade(member) === JC_PROMOTION_GRADE;
 }
 
 function findLeagueInState(s, leagueId) {
