@@ -4218,7 +4218,7 @@ async function applyMemberSeasonSnapshotIfNeeded(s) {
   }
 }
 
-// 春＝プレ＋中学部、夏以降＝J1/J2/J3＋中学部にリーグ構成を揃える。
+// 春＝プレ＋JC、夏以降＝J1/J2/J3＋JCにリーグ構成を揃える。
 function leaguesForSeasonKey(seasonKey) {
   return seasonKey === "spring" ? ["pre", "chu"] : ["j1", "j2", "j3", "chu"];
 }
@@ -4227,9 +4227,15 @@ function ensureJuniorHighLeague(s) {
   if (!s || !Array.isArray(s.leagues)) return s;
   var allowed = leaguesForSeasonKey(s.seasonKey);
   if (allowed.indexOf("chu") === -1) return s;
-  var exists = s.leagues.some(function(l) { return l && l.id === "chu"; });
-  if (exists) return s;
-  s.leagues.push({ id: "chu", name: "中学部", players: [], results: {} });
+  var i, l, exists = false;
+  for (i = 0; i < s.leagues.length; i++) {
+    l = s.leagues[i];
+    if (!l || l.id !== "chu") continue;
+    exists = true;
+    // 旧表示名「中学部」を JCリーグ に寄せる（端末の古いlocalStorage上書き対策）
+    if (!l.name || l.name === "中学部" || l.name === "中学") l.name = "JCリーグ";
+  }
+  if (!exists) s.leagues.push({ id: "chu", name: "JCリーグ", players: [], results: {} });
   return s;
 }
 
@@ -4287,8 +4293,14 @@ function enforceSeasonLeagueShape(s) {
       if (!a || !Array.isArray(a.leagues)) return;
       var archAllowed = leaguesForSeasonKey(a.seasonKey);
       a.leagues = a.leagues.filter(function(l) { return archAllowed.indexOf(l.id) !== -1; });
-      if (archAllowed.indexOf("chu") !== -1 && !a.leagues.some(function(l) { return l && l.id === "chu"; })) {
-        a.leagues.push({ id: "chu", name: "中学部", players: [], results: {} });
+      if (archAllowed.indexOf("chu") !== -1) {
+        var hasChu = false;
+        a.leagues.forEach(function(l) {
+          if (!l || l.id !== "chu") return;
+          hasChu = true;
+          if (!l.name || l.name === "中学部" || l.name === "中学") l.name = "JCリーグ";
+        });
+        if (!hasChu) a.leagues.push({ id: "chu", name: "JCリーグ", players: [], results: {} });
       }
     });
   }
@@ -5791,7 +5803,7 @@ function renderSeniorMyProgressPage(rosterId) {
     '<div class="card my-progress-comment-card">' +
     '<div class="card-title">指導員からのメッセージ</div>' +
     msgHtml +
-    '<p class="my-progress-note">※ 中学生以上はストライプ・小学生Jリーグ（J1〜J3）の対象外です。中学部リーグの結果は下で確認できます。</p>' +
+    '<p class="my-progress-note">※ 中学生以上はストライプ・小学生Jリーグ（J1〜J3）の対象外です。JCリーグの結果は下で確認できます。</p>' +
     "</div>" +
     '<div class="card"><div class="card-title">道場内リーグの結果</div>' + renderMyProgressLeagueStats(member.id) + "</div>" +
     renderMyAwardsSection(member) +
@@ -7708,6 +7720,7 @@ function formatFeedbackDraftSourceLabel(meta) {
   if (meta.source === "fallback") return "短い定型";
   if (meta.source === "slack") return "Slack";
   if (meta.source === "voice-shortcut" || meta.source === "api") return "音声";
+  if (meta.source === "plaud") return "Plaud";
   return "下書き";
 }
 
