@@ -5003,28 +5003,40 @@ function applyJcAutumnWinterPromotion(s) {
 function isJcSeniorLeaguePlayer(player, s) {
   s = s || state;
   if (!player) return false;
-  var m = player.rosterId ? findRosterMemberInState(s, player.rosterId) : null;
-  if (!m) return false;
-  return isSeniorMember(m);
+  return getJcPlayerSortTier(player, s) <= 1;
 }
 
-/** JC星取表の並び: 高校生以上 → 中学生 → その他。同学年内は学年の高い順。 */
-function getJcPlayerSortTier(player, s) {
+/**
+ * 会員API(/data)は roster が空のため、rosterId パターンと学年ヒントからも判定する。
+ * 戻り値: { tier: 0高校生以上/1中学生/2小学生, grade: 小学校学年(なければ0) }
+ */
+function resolveJcPlayerSortMeta(player, s) {
   s = s || state;
-  var m = player && player.rosterId ? findRosterMemberInState(s, player.rosterId) : null;
-  if (!m) return 2;
-  var g = String(m.group || "").trim();
-  if (g === "高校生以上") return 0;
-  if (g === "中学生") return 1;
-  if (isSeniorMember(m)) return 1;
-  return 2;
+  var rid = player && player.rosterId ? String(player.rosterId) : "";
+  var m = rid ? findRosterMemberInState(s, player.rosterId) : null;
+  var grade = m ? getMemberElementaryGrade(m) : 0;
+  if (!grade && rid && ELEMENTARY_GRADE_HINTS[rid]) grade = ELEMENTARY_GRADE_HINTS[rid];
+
+  if (m) {
+    var g = String(m.group || "").trim();
+    if (g === "高校生以上") return { tier: 0, grade: grade };
+    if (g === "中学生" || isSeniorMember(m)) return { tier: 1, grade: grade };
+    return { tier: 2, grade: grade };
+  }
+
+  // roster なし（会員閲覧）: IDから推定。不明な JC 所属は中学生扱い。
+  if (rid.indexOf("r-senior-") === 0) return { tier: 1, grade: 0 };
+  if (rid.indexOf("r-pre-") === 0 || (rid && ELEMENTARY_GRADE_HINTS[rid])) return { tier: 2, grade: grade };
+  return { tier: 1, grade: 0 };
+}
+
+/** JC星取表の並び: 高校生以上 → 中学生 → 小学生。同学年内は学年の高い順。 */
+function getJcPlayerSortTier(player, s) {
+  return resolveJcPlayerSortMeta(player, s).tier;
 }
 
 function getJcPlayerSortGrade(player, s) {
-  s = s || state;
-  var m = player && player.rosterId ? findRosterMemberInState(s, player.rosterId) : null;
-  if (!m) return 0;
-  return getMemberElementaryGrade(m);
+  return resolveJcPlayerSortMeta(player, s).grade;
 }
 
 function compareJcGridPlayers(a, b, s) {
