@@ -2791,6 +2791,11 @@ function mergeMemberSeasonComments(local, remote) {
     if (!l && !r) return;
     if (!l) { out[pk] = deepClone(r); return; }
     if (!r) { out[pk] = deepClone(l); return; }
+    var lText = String(l.text || "").trim();
+    var rText = String(r.text || "").trim();
+    // 空上書きは時刻が新しくても採用しない（削除はキー削除で行う）
+    if (lText && !rText) { out[pk] = deepClone(l); return; }
+    if (rText && !lText) { out[pk] = deepClone(r); return; }
     var lt = l.updatedAt || l.generatedAt || 0;
     var rt = r.updatedAt || r.generatedAt || 0;
     out[pk] = deepClone(lt >= rt ? l : r);
@@ -8452,6 +8457,7 @@ function startNewFeedbackComment(rosterId) {
   feedbackEditingMessageId = "";
   feedbackComposingNew = true;
   render();
+  scrollFeedbackEditorIntoView();
   var commentEl = document.getElementById("feedbackCommentInput");
   if (commentEl) {
     commentEl.value = "";
