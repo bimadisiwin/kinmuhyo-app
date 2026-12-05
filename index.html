@@ -4885,6 +4885,8 @@ var ELEMENTARY_GRADE_HINTS = {
   "r-pre-3": 6, // るあ
   "r-pre-4": 6, // そうすけ
   "r-pre-7": 5, // ゆいか
+  "r-pre-8": 4, // だいち（2025年度小3→2026小4）
+  "r-pre-9": 4, // たいせい（2025年度小3→2026小4）
   "r-pre-10": 4, // めい
   "r-pre-11": 4, // しょうき
   "r-pre-12": 3, // えりか
@@ -5029,25 +5031,34 @@ function getMemberJuniorHighGrade(member) {
   return 0;
 }
 
+function resolvePlayerGroup(player, s) {
+  s = s || state;
+  if (player && player.group) return String(player.group).trim();
+  var rid = player && player.rosterId ? String(player.rosterId) : "";
+  var m = rid ? findRosterMemberInState(s, player.rosterId) : null;
+  return m ? String(m.group || "").trim() : "";
+}
+
 /**
- * 会員API(/data)は roster が空のため、rosterId パターンと学年ヒントからも判定する。
+ * 会員API(/data)は roster が空のため、選手に刻印した学年・group / rosterId ヒントからも判定する。
  * 戻り値: { tier: 0高校生以上/1中学生/2小学生, grade: 並び用学年(中学1-3 or 小学1-6) }
  */
 function resolveJcPlayerSortMeta(player, s) {
   s = s || state;
   var rid = player && player.rosterId ? String(player.rosterId) : "";
   var m = rid ? findRosterMemberInState(s, player.rosterId) : null;
-  var elemGrade = m ? getMemberElementaryGrade(m) : 0;
+  var elemGrade = normalizeElementaryGrade(player && player.grade);
+  if (!elemGrade && m) elemGrade = getMemberElementaryGrade(m);
   if (!elemGrade && rid && ELEMENTARY_GRADE_HINTS[rid]) elemGrade = ELEMENTARY_GRADE_HINTS[rid];
-  var juniorGrade = m ? getMemberJuniorHighGrade(m) : 0;
+  var juniorGrade = normalizeJuniorHighGrade(player && player.juniorGrade);
+  if (!juniorGrade && m) juniorGrade = getMemberJuniorHighGrade(m);
   if (!juniorGrade && rid && JUNIOR_HIGH_GRADE_HINTS[rid]) juniorGrade = JUNIOR_HIGH_GRADE_HINTS[rid];
+  var g = resolvePlayerGroup(player, s);
 
-  if (m) {
-    var g = String(m.group || "").trim();
-    if (g === "高校生以上") return { tier: 0, grade: juniorGrade || 0 };
-    if (g === "中学生" || isSeniorMember(m)) return { tier: 1, grade: juniorGrade };
-    return { tier: 2, grade: elemGrade };
-  }
+  if (g === "高校生以上") return { tier: 0, grade: juniorGrade || 0 };
+  if (g === "中学生") return { tier: 1, grade: juniorGrade };
+  if (m && isSeniorMember(m)) return { tier: 1, grade: juniorGrade };
+  if (g === "小学生" || g === "未就学" || elemGrade) return { tier: 2, grade: elemGrade };
 
   // roster なし（会員閲覧）: IDから推定。不明な JC 所属は中学生扱い。
   if (rid.indexOf("r-senior-") === 0) return { tier: 1, grade: juniorGrade };
@@ -5078,14 +5089,25 @@ function compareJcGridPlayers(a, b, s) {
   return String((a && a.name) || "").localeCompare(String((b && b.name) || ""), "ja");
 }
 
-/** J1〜J3・プレなど（小学生中心）: 学年の高い順 → ストライプ → 名前 */
+/** J1〜J3・プレなど（小学生中心）: 小学生→未就学、学年の高い順 → ストライプ → 名前 */
 function getElementaryPlayerSortGrade(player, s) {
   s = s || state;
+  var grade = normalizeElementaryGrade(player && player.grade);
+  if (grade) return grade;
   var rid = player && player.rosterId ? String(player.rosterId) : "";
   var m = rid ? findRosterMemberInState(s, player.rosterId) : null;
-  var grade = m ? getMemberElementaryGrade(m) : 0;
+  if (m) grade = getMemberElementaryGrade(m);
   if (!grade && rid && ELEMENTARY_GRADE_HINTS[rid]) grade = ELEMENTARY_GRADE_HINTS[rid];
   return grade;
+}
+
+function getElementaryPlayerSortBand(player, s) {
+  // 0=小学生など, 1=未就学（学年未設定の末尾寄り）
+  var g = resolvePlayerGroup(player, s);
+  if (g === "未就学") return 1;
+  if (g === "小学生") return 0;
+  if (getElementaryPlayerSortGrade(player, s) > 0) return 0;
+  return 1;
 }
 
 function compareElementaryLeaguePlayers(a, b, s) {
@@ -5093,6 +5115,9 @@ function compareElementaryLeaguePlayers(a, b, s) {
   var aa = a && a.active === false ? 1 : 0;
   var bb = b && b.active === false ? 1 : 0;
   if (aa !== bb) return aa - bb;
+  var ba = getElementaryPlayerSortBand(a, s);
+  var bbBand = getElementaryPlayerSortBand(b, s);
+  if (ba !== bbBand) return ba - bbBand;
   var ga = getElementaryPlayerSortGrade(a, s);
   var gb = getElementaryPlayerSortGrade(b, s);
   if (ga !== gb) return gb - ga;
@@ -5108,8 +5133,33 @@ function compareLeagueDisplayPlayers(league, a, b, s) {
   return compareElementaryLeaguePlayers(a, b, s);
 }
 
+/** 会員API向けに、選手オブジェクトへ学年・グループを刻印する */
+function stampLeaguePlayerMeta(s) {
+  s = s || state;
+  (s.leagues || []).forEach(function(league) {
+    if (!league || !Array.isArray(league.players)) return;
+    league.players.forEach(function(p) {
+      if (!p) return;
+      var rid = p.rosterId ? String(p.rosterId) : "";
+      var m = rid ? findRosterMemberInState(s, rid) : null;
+      if (m) {
+        if (m.group) p.group = m.group;
+        var eg = getMemberElementaryGrade(m);
+        var jg = getMemberJuniorHighGrade(m);
+        if (eg) p.grade = eg;
+        if (jg) p.juniorGrade = jg;
+        if (m.stripes != null) p.stripes = m.stripes || 0;
+      } else {
+        if (!p.grade && rid && ELEMENTARY_GRADE_HINTS[rid]) p.grade = ELEMENTARY_GRADE_HINTS[rid];
+        if (!p.juniorGrade && rid && JUNIOR_HIGH_GRADE_HINTS[rid]) p.juniorGrade = JUNIOR_HIGH_GRADE_HINTS[rid];
+      }
+    });
+  });
+}
+
 function sortLeaguePlayersForDisplay(s) {
   s = s || state;
+  stampLeaguePlayerMeta(s);
   (s.leagues || []).forEach(function(league) {
     if (!league || !Array.isArray(league.players)) return;
     league.players.sort(function(a, b) { return compareLeagueDisplayPlayers(league, a, b, s); });
