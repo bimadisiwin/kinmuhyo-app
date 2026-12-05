@@ -908,6 +908,50 @@ body.member-mode .card-title.my-progress-section-title { font-size: var(--fluid-
   display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
 }
 .feedback-comment-tools { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 8px; }
+.feedback-daily-feed {
+  margin: 0 0 var(--fluid-space-md);
+  padding: 0 0 var(--fluid-space-md);
+  border-bottom: 1px dashed var(--line);
+}
+.feedback-daily-note,
+.feedback-daily-empty {
+  font-size: var(--fluid-text-2xs); color: var(--muted); line-height: var(--fluid-line);
+  margin: 0 0 var(--fluid-space-sm);
+}
+.feedback-daily-day { margin-top: var(--fluid-space-sm); }
+.feedback-daily-day:first-of-type { margin-top: 0; }
+.feedback-daily-day-label {
+  font-size: var(--fluid-text-2xs); font-weight: 700; color: var(--text);
+  margin: 0 0 6px;
+}
+.feedback-daily-day-list {
+  display: flex; flex-direction: column; gap: 6px;
+  max-height: min(36vh, 320px); overflow-y: auto; -webkit-overflow-scrolling: touch;
+}
+.feedback-daily-item {
+  display: block; width: 100%; text-align: left; cursor: pointer;
+  background: var(--bg); border: 1px solid var(--line); border-radius: var(--fluid-radius-md);
+  padding: 8px 10px; color: inherit; font: inherit;
+}
+.feedback-daily-item:hover { border-color: color-mix(in srgb, var(--accent2) 40%, var(--line)); }
+.feedback-daily-item.is-active {
+  border-color: var(--accent2);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent2) 30%, transparent);
+}
+.feedback-daily-item-head {
+  display: flex; justify-content: space-between; gap: 8px; align-items: baseline;
+  font-size: var(--fluid-text-2xs); color: var(--muted); margin-bottom: 4px;
+}
+.feedback-daily-item-head strong { color: var(--text); font-size: var(--fluid-text-sm); }
+.feedback-daily-item-body {
+  font-size: var(--fluid-text-sm); line-height: var(--fluid-line);
+  white-space: pre-wrap; word-break: break-word; color: var(--text);
+}
+.feedback-inline-history {
+  margin-top: var(--fluid-space-md);
+  padding-top: var(--fluid-space-sm);
+  border-top: 1px dashed var(--line);
+}
 .points { font-size: var(--fluid-text-xl); font-weight: 800; color: var(--accent2); min-width: calc(32px + 0.5vw); text-align: right; }
 .points-label { font-size: var(--fluid-text-2xs); color: var(--muted); text-align: right; }
 .standings-print { display: none; }
@@ -6008,6 +6052,106 @@ function getMemberMessageEntries(m) {
   });
 }
 
+function formatFeedbackClock(ts) {
+  if (!ts) return "";
+  var d = new Date(ts);
+  return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
+}
+
+function feedbackDayKey(ts) {
+  if (!ts) return "";
+  var d = new Date(ts);
+  return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+}
+
+function feedbackDayLabel(dayKey) {
+  if (!dayKey) return "";
+  var parts = dayKey.split("-");
+  if (parts.length !== 3) return dayKey;
+  var d = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
+  var today = new Date();
+  var todayKey = feedbackDayKey(today.getTime());
+  var yest = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1);
+  var yestKey = feedbackDayKey(yest.getTime());
+  var wd = ["日", "月", "火", "水", "木", "金", "土"][d.getDay()] || "";
+  var base = Number(parts[1]) + "/" + Number(parts[2]) + "（" + wd + "）";
+  if (dayKey === todayKey) return "今日 " + base;
+  if (dayKey === yestKey) return "昨日 " + base;
+  return base;
+}
+
+/** 在籍＋アーカイブから日々のメッセージを新しい順に集める */
+function collectDailyFeedbackFeed(opts) {
+  opts = opts || {};
+  var dayLimit = opts.dayLimit != null ? opts.dayLimit : 14;
+  var itemLimit = opts.itemLimit != null ? opts.itemLimit : 80;
+  var cutoff = Date.now() - dayLimit * 24 * 60 * 60 * 1000;
+  var rows = [];
+  getRosterList().concat(getArchivedRosterList()).forEach(function(m) {
+    if (!m) return;
+    getMemberMessageEntries(m).forEach(function(r) {
+      var at = r.at || r.editedAt || 0;
+      if (!at || at < cutoff) return;
+      var text = stripSeasonHeaderFromComment(r.memo || "").trim();
+      if (!text) return;
+      rows.push({
+        rosterId: m.id,
+        name: m.name || "",
+        at: at,
+        dayKey: feedbackDayKey(at),
+        text: text,
+        reviewId: r.id,
+        archived: isArchivedRosterMember(m),
+        senior: isSeniorMember(m)
+      });
+    });
+  });
+  rows.sort(function(a, b) { return (b.at || 0) - (a.at || 0); });
+  return rows.slice(0, itemLimit);
+}
+
+function renderFeedbackDailyFeed() {
+  var rows = collectDailyFeedbackFeed({ dayLimit: 14, itemLimit: 60 });
+  if (!rows.length) {
+    return '<div class="feedback-daily-feed">' +
+      '<div class="feedback-field-label" style="margin-top:0">📅 日々のフィードバック</div>' +
+      '<p class="feedback-daily-empty">まだ日々のコメントはありません。選手を選んで保存すると、ここに日付順で残ります。</p>' +
+      "</div>";
+  }
+  var groups = [];
+  var byDay = {};
+  rows.forEach(function(row) {
+    if (!byDay[row.dayKey]) {
+      byDay[row.dayKey] = [];
+      groups.push(row.dayKey);
+    }
+    byDay[row.dayKey].push(row);
+  });
+  var body = groups.map(function(dayKey) {
+    var items = byDay[dayKey].map(function(row) {
+      var preview = row.text.length > 120 ? row.text.slice(0, 120) + "…" : row.text;
+      return '<button type="button" class="feedback-daily-item' +
+        (row.rosterId === feedbackRosterId ? " is-active" : "") +
+        '" data-action="selectFeedbackMember" data-roster-id="' + esc(row.rosterId) + '">' +
+        '<div class="feedback-daily-item-head">' +
+        '<strong>' + (row.archived ? "📦 " : row.senior ? "🎯 " : "") + esc(row.name) + "</strong>" +
+        '<span>' + esc(formatFeedbackClock(row.at)) + "</span>" +
+        "</div>" +
+        '<div class="feedback-daily-item-body">' + esc(preview) + "</div>" +
+        "</button>";
+    }).join("");
+    return '<div class="feedback-daily-day">' +
+      '<div class="feedback-daily-day-label">' + esc(feedbackDayLabel(dayKey)) +
+      " ・ " + byDay[dayKey].length + "件</div>" +
+      '<div class="feedback-daily-day-list">' + items + "</div></div>";
+  }).join("");
+  return '<div class="feedback-daily-feed" id="feedbackDailyFeed">' +
+    '<div class="feedback-field-label" style="margin-top:0">📅 日々のフィードバック（直近2週間）</div>' +
+    '<p class="feedback-daily-note">名前を押すとその選手の編集欄へ移動します。会員の成長ノートと同じ履歴です。</p>' +
+    body +
+    "</div>";
+}
+
 function findMemberMessageEntry(m, reviewId) {
   if (!m || !reviewId) return null;
   for (var i = 0; i < (m.reviews || []).length; i++) {
@@ -8702,6 +8846,11 @@ function renderFeedbackEditor(m) {
       ? '<button type="button" class="btn btn-secondary btn-sm" data-action="draftMemberComment" data-roster-id="' + esc(m.id) + '">📝 審査記録から下書き</button>'
       : "") +
     "</div>";
+  var msgCount = getMemberMessageEntries(m).length;
+  var inlineHistory = '<div class="feedback-inline-history" id="feedbackInlineHistory">' +
+    '<div class="feedback-field-label">📅 この選手の日々のフィードバック（' + msgCount + "件）</div>" +
+    renderFeedbackMessageHistoryBody(m) +
+    "</div>";
   return '<div class="card feedback-editor-card" id="feedbackEditor">' +
     archivedBanner +
     '<div class="feedback-editor-head">' +
@@ -8719,10 +8868,11 @@ function renderFeedbackEditor(m) {
     previewHtml +
     '<div class="feedback-save-row">' +
     '<button type="button" class="btn btn-primary feedback-save-btn" data-action="saveFeedback" data-roster-id="' + esc(m.id) + '">' + esc(saveLabel) + "</button>" +
-    '<button type="button" class="btn btn-secondary feedback-history-btn" data-action="openFeedbackMessageHistory" data-roster-id="' + esc(m.id) + '">コメント履歴（シーズン中・過去シーズン）</button>' +
+    '<button type="button" class="btn btn-secondary feedback-history-btn" data-action="openFeedbackMessageHistory" data-roster-id="' + esc(m.id) + '">履歴を大きく表示</button>' +
     "</div>" +
     archiveActions +
     renderMemberCommentMetaHint(m) +
+    inlineHistory +
     renderFeedbackHistorySection(m) +
     "</div>";
 }
@@ -8823,11 +8973,12 @@ function renderFeedbackPage() {
     : '<p style="font-size:.64rem;color:#b83232;margin:12px 0 0;line-height:1.45">⚠️ クラウド同期が未設定です。📋マスターでGitHubトークンを設定してください。</p>';
   return '<div class="print-title">💬 練習フィードバック ｜ ' + esc(getActiveContext().seasonLabel) + "</div>" +
     '<div class="feedback-memo-guide">' +
-    "<strong>メモはどこに残す？</strong><br>" +
-    "① <strong>シーズン中</strong> … 🎗ストライプ → <strong>随時審査</strong> → <strong>審査メモ</strong>（○×と一緒に1〜2行）<br>" +
-    "② <strong>シーズン末</strong> … 下のコメント欄が下書きです。直して <strong>💾保存</strong>（保存するまで会員には表示されません）" +
+    "<strong>日々のフィードバック</strong><br>" +
+    "稽古後に選手を選んでコメントを <strong>💾保存</strong> → 会員の🎗成長ノートにも残ります。<br>" +
+    "下の「📅 日々のフィードバック」で日付順に確認できます。審査メモは 🎗ストライプ → 随時審査 から。" +
     "</div>" +
     '<div class="card">' +
+    renderFeedbackDailyFeed() +
     toolbar +
     '<div class="feedback-field-label" style="margin-top:0">' + rosterLabel + "</div>" +
     '<div class="feedback-member-grid">' + (chips || '<span class="feedback-empty">該当する選手がいません</span>') + "</div>" +
