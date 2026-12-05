@@ -867,6 +867,39 @@ body.member-mode .card-title.my-progress-section-title { font-size: var(--fluid-
   white-space: pre-wrap; color: var(--muted); margin-top: 4px;
 }
 .feedback-season-date { font-weight: 400; color: var(--muted); font-size: var(--fluid-text-2xs); }
+.feedback-msg-list {
+  display: flex; flex-direction: column; gap: var(--fluid-space-sm);
+  max-height: min(52vh, 480px); overflow-y: auto; -webkit-overflow-scrolling: touch;
+  margin-top: var(--fluid-space-xs);
+}
+.feedback-msg-item {
+  background: var(--bg); border: 1px solid var(--line); border-radius: var(--fluid-radius-md);
+  padding: var(--fluid-space-sm) var(--fluid-space-md);
+}
+.feedback-msg-item.is-editing {
+  border-color: var(--accent2); box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent2) 35%, transparent);
+}
+.feedback-msg-item.is-published { border-color: color-mix(in srgb, var(--win) 45%, var(--line)); }
+.feedback-msg-head {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 10px;
+  font-size: var(--fluid-text-2xs); color: var(--muted); margin-bottom: 6px;
+}
+.feedback-msg-season { font-weight: 700; color: var(--text); }
+.feedback-msg-badge {
+  display: inline-block; font-size: .68em; font-weight: 700; padding: 1px 6px;
+  border-radius: 999px; background: #e8f6ee; color: #1f7a45;
+}
+.feedback-msg-body {
+  font-size: var(--fluid-text-sm); line-height: var(--fluid-line); white-space: pre-wrap; word-break: break-word;
+}
+.feedback-msg-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.feedback-edit-banner {
+  font-size: var(--fluid-text-sm); color: #2d5a8e; background: #eef4fb;
+  border: 1px solid #c9daf0; border-radius: var(--fluid-radius-md);
+  padding: var(--fluid-space-sm) var(--fluid-space-md); margin: 0 0 var(--fluid-space-sm); line-height: var(--fluid-line);
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
+}
+.feedback-comment-tools { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 8px; }
 .points { font-size: var(--fluid-text-xl); font-weight: 800; color: var(--accent2); min-width: calc(32px + 0.5vw); text-align: right; }
 .points-label { font-size: var(--fluid-text-2xs); color: var(--muted); text-align: right; }
 .standings-print { display: none; }
@@ -1962,6 +1995,8 @@ let myRosterId = "";
 let feedbackRosterId = "";
 let feedbackSearchQuery = "";
 let feedbackFilterMode = "all";
+let feedbackEditingMessageId = "";
+let feedbackComposingNew = false;
 const FEEDBACK_ROSTER_KEY = "yonekura-feedback-roster";
 let memberCloudRefreshBound = false;
 let memberCloudRefreshInFlight = false;
@@ -5617,6 +5652,44 @@ function normalizeRosterMember(raw) {
   var delSet = {};
   deletedReviewIds.forEach(function(id) { delSet[id] = true; });
   var reviews = (Array.isArray(m.reviews) ? m.reviews.map(normalizeReviewEntry) : []).filter(function(r) { return r && !delSet[String(r.id)]; });
+  // 外部反映（Plaud等）で残る memberMessageHistory を reviews メッセージへ取り込む
+  if (Array.isArray(m.memberMessageHistory)) {
+    m.memberMessageHistory.forEach(function(h, idx) {
+      if (!h) return;
+      var text = stripSeasonHeaderFromComment(h.text || "").trim();
+      if (!text) return;
+      var at = Math.max(0, parseInt(h.at, 10) || 0) || Date.now();
+      var id = "sr-mmh-" + at + "-" + idx;
+      if (delSet[String(id)]) return;
+      var exists = reviews.some(function(r) {
+        return r && r.kind === "message" && stripSeasonHeaderFromComment(r.memo || "") === text;
+      });
+      if (exists) return;
+      var pk = h.periodKey || "";
+      if (!pk && m.memberSeasonComments && typeof m.memberSeasonComments === "object") {
+        Object.keys(m.memberSeasonComments).some(function(seasonPk) {
+          var sc = m.memberSeasonComments[seasonPk];
+          if (sc && stripSeasonHeaderFromComment(sc.text || "") === text) {
+            pk = seasonPk;
+            return true;
+          }
+          return false;
+        });
+      }
+      if (!pk && m.memberCommentMeta && m.memberCommentMeta.periodKey &&
+          stripSeasonHeaderFromComment(m.memberComment || "") === text) {
+        pk = m.memberCommentMeta.periodKey;
+      }
+      reviews.push({
+        id: id,
+        at: at,
+        periodKey: pk || "",
+        kind: "message",
+        memo: text,
+        source: h.source || "history"
+      });
+    });
+  }
   return {
     id: m.id || ("r-" + Date.now() + "-" + Math.floor(Math.random() * 1000)),
     name: m.name || "館員",
@@ -5654,6 +5727,7 @@ function ensureRosterLinks(s) {
     ensureMemberSeasonComments(s.roster[i]);
     syncMemberCommentFromSeasons(s.roster[i]);
     ensureMessageHistoryFromComment(s.roster[i]);
+    ensureMessageReviewsFromSeasonMap(s.roster[i]);
     byName[s.roster[i].name] = s.roster[i];
     byId[s.roster[i].id] = s.roster[i];
   }
@@ -5819,9 +5893,12 @@ function appendMemberMessageHistory(m, text, source) {
 }
 
 function ensureMessageHistoryFromComment(m) {
-  var text = (m.memberComment || "").trim();
+  var text = stripSeasonHeaderFromComment(m.memberComment || "").trim();
   if (!text) return;
-  if ((m.reviews || []).some(isMessageEntry)) return;
+  var hasSame = (m.reviews || []).some(function(r) {
+    return isMessageEntry(r) && stripSeasonHeaderFromComment(r.memo || "") === text;
+  });
+  if (hasSame) return;
   var meta = m.memberCommentMeta || {};
   if (!m.reviews) m.reviews = [];
   m.reviews.push({
@@ -5834,9 +5911,87 @@ function ensureMessageHistoryFromComment(m) {
   });
 }
 
+function ensureMessageReviewsFromSeasonMap(m) {
+  if (!m) return;
+  ensureMemberSeasonComments(m);
+  var map = m.memberSeasonComments || {};
+  Object.keys(map).forEach(function(pk) {
+    var entry = map[pk];
+    var text = stripSeasonHeaderFromComment((entry && entry.text) || "").trim();
+    if (!text) return;
+    var exists = (m.reviews || []).some(function(r) {
+      return isMessageEntry(r) &&
+        stripSeasonHeaderFromComment(r.memo || "") === text &&
+        (!r.periodKey || r.periodKey === pk);
+    });
+    if (exists) return;
+    if (!m.reviews) m.reviews = [];
+    m.reviews.push({
+      id: "sr-sc-" + pk + "-" + (entry.updatedAt || entry.generatedAt || Date.now()),
+      at: entry.updatedAt || entry.generatedAt || Date.now(),
+      periodKey: pk,
+      kind: "message",
+      memo: text,
+      source: entry.source || "season"
+    });
+  });
+}
+
+function getMemberMessageEntries(m) {
+  if (!m) return [];
+  ensureMessageReviewsFromSeasonMap(m);
+  return (m.reviews || []).filter(isMessageEntry).slice().sort(function(a, b) {
+    return (b.at || 0) - (a.at || 0);
+  });
+}
+
+function findMemberMessageEntry(m, reviewId) {
+  if (!m || !reviewId) return null;
+  for (var i = 0; i < (m.reviews || []).length; i++) {
+    if (m.reviews[i].id === reviewId && isMessageEntry(m.reviews[i])) return m.reviews[i];
+  }
+  return null;
+}
+
+function isNewestMessageForPeriod(m, review) {
+  if (!m || !review) return false;
+  var pk = review.periodKey || getCurrentPeriodKey();
+  var newest = null;
+  (m.reviews || []).forEach(function(r) {
+    if (!isMessageEntry(r)) return;
+    if ((r.periodKey || getCurrentPeriodKey()) !== pk) return;
+    if (!newest || (r.at || 0) > (newest.at || 0)) newest = r;
+  });
+  return !!(newest && newest.id === review.id);
+}
+
+function updateMemberMessageEntry(m, reviewId, text) {
+  var review = findMemberMessageEntry(m, reviewId);
+  if (!review) return false;
+  text = stripSeasonHeaderFromComment(text || "").trim();
+  if (!text) return false;
+  var oldText = stripSeasonHeaderFromComment(review.memo || "");
+  var pk = review.periodKey || getCurrentPeriodKey();
+  review.memo = text;
+  review.editedAt = Date.now();
+  review.source = "manual";
+  if (!review.periodKey) review.periodKey = pk;
+  var sc = m.memberSeasonComments && m.memberSeasonComments[pk];
+  var wasPublished = !!(sc && stripSeasonHeaderFromComment(sc.text || "") === oldText);
+  if (wasPublished || isNewestMessageForPeriod(m, review)) {
+    setMemberSeasonComment(m, pk, text, { source: "manual" });
+    touchMemberCommentMeta(m, true);
+  }
+  return true;
+}
+
 function formatMessageSourceLabel(source) {
   if (source === "auto-draft") return "（自動下書き）";
   if (source === "legacy") return "（移行）";
+  if (source === "plaud") return "（Plaud）";
+  if (source === "season" || source === "history") return "（保存済み）";
+  if (source === "slack") return "（Slack）";
+  if (source === "voice-shortcut" || source === "api") return "（音声）";
   return "";
 }
 
@@ -5893,14 +6048,52 @@ function renderStripeReviewHistoryHtml(reviews, limit, rosterId, extraOpts) {
 }
 
 function renderFeedbackHistorySection(m) {
-  var reviews = (m.reviews || []).slice().sort(function(a, b) { return (b.at || 0) - (a.at || 0); });
-  var body = reviews.length
-    ? '<div class="feedback-history-list">' + reviews.map(function(r) {
-        return renderStripeReviewHistoryItem(r, { deletable: false });
-      }).join("") + "</div>"
-    : '<div class="feedback-history-empty">履歴はまだありません</div>';
+  var reviews = (m.reviews || []).filter(function(r) { return !isMessageEntry(r); })
+    .slice().sort(function(a, b) { return (b.at || 0) - (a.at || 0); });
+  if (!reviews.length) return "";
+  var body = '<div class="feedback-history-list">' + reviews.map(function(r) {
+    return renderStripeReviewHistoryItem(r, { deletable: true, rosterId: m.id });
+  }).join("") + "</div>";
   return '<div class="feedback-history-section">' +
-    '<div class="feedback-field-label" style="margin-top:0">履歴（審査・メッセージ）</div>' +
+    '<div class="feedback-field-label" style="margin-top:0">審査履歴</div>' +
+    body +
+    "</div>";
+}
+
+function renderFeedbackMessageHistory(m) {
+  var messages = getMemberMessageEntries(m);
+  var cur = getCurrentPeriodKey();
+  var published = getMemberSeasonComment(m, cur);
+  var publishedText = published ? stripSeasonHeaderFromComment(published.text) : "";
+  var body;
+  if (!messages.length) {
+    body = '<div class="feedback-history-empty">コメント履歴はまだありません。下の欄に書いて💾保存すると、ここに残ります。</div>';
+  } else {
+    body = '<div class="feedback-msg-list">' + messages.map(function(r) {
+      var text = stripSeasonHeaderFromComment(r.memo || "");
+      var pk = r.periodKey || cur;
+      var seasonLabel = formatSeasonLabelFromPeriodKey(pk) || pk;
+      var isPub = pk === cur && publishedText && text === publishedText;
+      var isEditing = feedbackEditingMessageId === r.id;
+      var when = formatConfirmDate(r.at) + (r.editedAt ? "（編集済 " + formatConfirmDate(r.editedAt) + "）" : "");
+      var sourceLabel = formatMessageSourceLabel(r.source);
+      return '<div class="feedback-msg-item' + (isEditing ? " is-editing" : "") + (isPub ? " is-published" : "") + '">' +
+        '<div class="feedback-msg-head">' +
+        '<span class="feedback-msg-season">' + esc(seasonLabel) + "</span>" +
+        '<span>' + esc(when) + "</span>" +
+        (isPub ? '<span class="feedback-msg-badge">会員に表示中</span>' : "") +
+        (sourceLabel ? '<span>' + esc(sourceLabel) + "</span>" : "") +
+        "</div>" +
+        '<div class="feedback-msg-body">' + esc(text) + "</div>" +
+        '<div class="feedback-msg-actions">' +
+        '<button type="button" class="btn btn-secondary btn-sm" data-action="editFeedbackMessage" data-roster-id="' + esc(m.id) + '" data-review-id="' + esc(r.id) + '">編集</button>' +
+        '<button type="button" class="btn btn-danger btn-sm" data-action="deleteStripeReview" data-roster-id="' + esc(m.id) + '" data-review-id="' + esc(r.id) + '">削除</button>' +
+        "</div></div>";
+    }).join("") + "</div>";
+  }
+  return '<div class="feedback-history-section">' +
+    '<div class="feedback-field-label" style="margin-top:0">コメント履歴（シーズン中・過去シーズン）</div>' +
+    '<p style="font-size:.68rem;color:var(--muted);margin:0 0 6px;line-height:1.45">保存するたびに履歴へ残ります。編集・削除できます。会員の成長ノートには「会員に表示中」の内容が出ます。</p>' +
     body +
     "</div>";
 }
@@ -6112,8 +6305,31 @@ function renderInstructorMessagePreview(member) {
     when + "</div>";
 }
 
+function renderMyProgressMessageHistory(member) {
+  var messages = getMemberMessageEntries(member);
+  if (!messages.length) return "";
+  var cur = getCurrentPeriodKey();
+  var published = getMemberSeasonComment(member, cur);
+  var publishedText = published ? stripSeasonHeaderFromComment(published.text) : "";
+  var items = messages.map(function(r) {
+    var text = stripSeasonHeaderFromComment(r.memo || "");
+    var pk = r.periodKey || cur;
+    var isPub = pk === cur && publishedText && text === publishedText;
+    return '<div class="my-progress-msg-item">' +
+      '<div class="my-progress-msg-meta">' + esc(formatSeasonLabelFromPeriodKey(pk) || "") +
+      " ・ " + esc(formatConfirmDate(r.at)) +
+      (isPub ? " ・ いまのメッセージ" : "") +
+      "</div>" +
+      '<div class="my-progress-comment-body" style="margin-top:4px">' + esc(text) + "</div>" +
+      "</div>";
+  }).join("");
+  return '<div class="card"><div class="card-title my-progress-section-title">これまでのメッセージ</div>' +
+    '<div class="feedback-msg-list" style="max-height:none">' + items + "</div></div>";
+}
+
 function renderMyProgressReviewHistory(member) {
-  return renderStripeReviewHistoryHtml(member.reviews, 12, null, { hideSourceLabel: true, memberFacing: true });
+  var reviews = (member.reviews || []).filter(function(r) { return !isMessageEntry(r); });
+  return renderStripeReviewHistoryHtml(reviews, 12, null, { hideSourceLabel: true, memberFacing: true });
 }
 
 function renderMyProgressLeagueStats(rosterId) {
@@ -6194,6 +6410,7 @@ function renderSeniorMyProgressPage(rosterId) {
     msgHtml +
     '<p class="my-progress-note">※ 中学生以上はストライプ・小学生Jリーグ（J1〜J3）の対象外です。JCの結果は下で確認できます。</p>' +
     "</div>" +
+    renderMyProgressMessageHistory(member) +
     '<div class="card"><div class="card-title my-progress-section-title">道場内リーグの結果</div>' + renderMyProgressLeagueStats(member.id) + "</div>" +
     renderMyAwardsSection(member) +
     '<div class="card"><div class="card-title my-progress-section-title">これまでの記録</div>' + renderMyProgressReviewHistory(member) + "</div>" +
@@ -6254,6 +6471,7 @@ function renderMyProgressPage(rosterId) {
     '<p class="my-progress-note" style="margin:10px 0 0">※成長ノートは試験運用です。</p>' +
     "</div>" +
     commentSection +
+    renderMyProgressMessageHistory(member) +
     '<div class="card">' +
     '<div class="card-title my-progress-section-title">いまのここまで</div>' +
     '<div class="my-progress-stat-grid">' +
@@ -7749,9 +7967,22 @@ function deleteStripeReview(rosterId, reviewId) {
     var pk = review.periodKey || getCurrentPeriodKey();
     var memoText = stripSeasonHeaderFromComment(review.memo || "");
     var sc = m.memberSeasonComments && m.memberSeasonComments[pk];
-    if (sc && stripSeasonHeaderFromComment(sc.text) === memoText) {
-      delete m.memberSeasonComments[pk];
-      syncMemberCommentFromSeasons(m);
+    var wasPublished = !!(sc && stripSeasonHeaderFromComment(sc.text) === memoText);
+    if (feedbackEditingMessageId === reviewId) feedbackEditingMessageId = "";
+    if (wasPublished) {
+      var prev = null;
+      (m.reviews || []).forEach(function(r) {
+        if (!isMessageEntry(r)) return;
+        if ((r.periodKey || getCurrentPeriodKey()) !== pk) return;
+        if (!prev || (r.at || 0) > (prev.at || 0)) prev = r;
+      });
+      if (prev) {
+        setMemberSeasonComment(m, pk, prev.memo, { source: prev.source || "manual" });
+        touchMemberCommentMeta(m, true);
+      } else {
+        if (m.memberSeasonComments && m.memberSeasonComments[pk]) delete m.memberSeasonComments[pk];
+        syncMemberCommentFromSeasons(m);
+      }
     }
   } else {
     recalcMemberStripesFromReviews(m);
@@ -8045,7 +8276,7 @@ function flushFeedbackInputsFromDom() {
   if (!m) return;
   var commentEl = document.getElementById("feedbackCommentInput");
   var goalEl = document.getElementById("feedbackGoalInput");
-  if (commentEl) {
+  if (commentEl && !feedbackEditingMessageId && !feedbackComposingNew) {
     var text = commentEl.value || "";
     if (getMemberSeasonComment(m)) {
       setMemberSeasonComment(m, getCurrentPeriodKey(), text, { source: "manual" });
@@ -8087,10 +8318,56 @@ function selectFeedbackMember(rosterId) {
   if (isMemberMode || isReadonly()) return;
   flushFeedbackInputsFromDom();
   feedbackRosterId = rosterId || "";
+  feedbackEditingMessageId = "";
+  feedbackComposingNew = false;
   try {
     if (feedbackRosterId) sessionStorage.setItem(FEEDBACK_ROSTER_KEY, feedbackRosterId);
     else sessionStorage.removeItem(FEEDBACK_ROSTER_KEY);
   } catch (e) {}
+  render();
+}
+
+function editFeedbackMessage(rosterId, reviewId) {
+  if (isMemberMode || isReadonly()) return;
+  flushFeedbackInputsFromDom();
+  var m = findRosterMember(rosterId);
+  var review = findMemberMessageEntry(m, reviewId);
+  if (!m || !review) {
+    showToast("コメントが見つかりません", { type: "warn" });
+    return;
+  }
+  feedbackRosterId = rosterId;
+  feedbackEditingMessageId = reviewId;
+  feedbackComposingNew = false;
+  try { sessionStorage.setItem(FEEDBACK_ROSTER_KEY, feedbackRosterId); } catch (e) {}
+  render();
+  var commentEl = document.getElementById("feedbackCommentInput");
+  if (commentEl) {
+    commentEl.value = stripSeasonHeaderFromComment(review.memo || "");
+    commentEl.focus();
+  }
+  showToast("コメントを編集中です。直して💾更新してください", { type: "ok", duration: 2200 });
+}
+
+function startNewFeedbackComment(rosterId) {
+  if (isMemberMode || isReadonly()) return;
+  flushFeedbackInputsFromDom();
+  feedbackRosterId = rosterId || feedbackRosterId;
+  feedbackEditingMessageId = "";
+  feedbackComposingNew = true;
+  render();
+  var commentEl = document.getElementById("feedbackCommentInput");
+  if (commentEl) {
+    commentEl.value = "";
+    commentEl.focus();
+  }
+  showToast("新しいコメントを書いて💾保存してください", { type: "ok", duration: 2000 });
+}
+
+function cancelFeedbackMessageEdit() {
+  if (isMemberMode || isReadonly()) return;
+  feedbackEditingMessageId = "";
+  feedbackComposingNew = false;
   render();
 }
 
@@ -8103,9 +8380,32 @@ function saveFeedbackFromPage(rosterId) {
   var goalEl = document.getElementById("feedbackGoalInput");
   if (commentEl) {
     var savedComment = commentEl.value || "";
+    if (feedbackEditingMessageId) {
+      if (!String(savedComment).trim()) {
+        showToast("コメントが空です。削除する場合は履歴の「削除」を使ってください", { type: "warn" });
+        return;
+      }
+      if (!updateMemberMessageEntry(m, feedbackEditingMessageId, savedComment)) {
+        showToast("コメントの更新に失敗しました", { type: "warn" });
+        return;
+      }
+      feedbackEditingMessageId = "";
+      feedbackComposingNew = false;
+      m.memberCommentDraft = "";
+      m.memberCommentDraftMeta = null;
+      if (goalEl) {
+        m.personalGoal = goalEl.value || "";
+        m.personalGoalPeriodKey = getCurrentPeriodKey();
+      }
+      saveState(true);
+      render();
+      showToast(m.name + "さんのコメントを更新しました ✓", { type: "ok", duration: 2500 });
+      return;
+    }
     setMemberSeasonComment(m, getCurrentPeriodKey(), savedComment, { source: "manual" });
     touchMemberCommentMeta(m, true);
     appendMemberMessageHistory(m, savedComment, "manual");
+    feedbackComposingNew = false;
     m.memberCommentDraft = "";
     m.memberCommentDraftMeta = null;
   }
@@ -8241,26 +8541,6 @@ function insertGoalSheetTemplate() {
   goalEl.focus();
 }
 
-function renderPastSeasonComments(m) {
-  var cur = getCurrentPeriodKey();
-  var keys = getMemberSeasonCommentKeys(m).filter(function(pk) { return pk !== cur; });
-  if (!keys.length) return "";
-  var blocks = keys.map(function(pk) {
-    var entry = m.memberSeasonComments[pk];
-    var label = formatSeasonLabelFromPeriodKey(pk);
-    var when = entry.updatedAt ? formatConfirmDate(entry.updatedAt) : "";
-    return '<div class="feedback-season-past">' +
-      '<div class="feedback-field-label">' + esc(label) +
-      (when ? ' <span class="feedback-season-date">' + esc(when) + "</span>" : "") +
-      "</div>" +
-      '<div class="feedback-season-past-body">' + esc(entry.text) + "</div></div>";
-  }).join("");
-  return '<div class="feedback-past-seasons">' +
-    '<div class="feedback-field-label" style="margin-top:0">過去シーズンのコメント（参照のみ）</div>' +
-    blocks +
-    "</div>";
-}
-
 function renderFeedbackEditor(m) {
   var senior = isSeniorMember(m);
   var leagues = getMemberLeagueLabels(m.id);
@@ -8280,13 +8560,25 @@ function renderFeedbackEditor(m) {
       '<textarea id="feedbackGoalInput" class="feedback-textarea" rows="20" placeholder="例：立技・寝技の得意技と連絡技を決める／「📋 ひな形を挿入」で3ヶ月目標シートを使えます">' + esc(m.personalGoal || "") + "</textarea>"
     : "";
   var seasonLabel = formatSeasonLabelFromPeriodKey(getCurrentPeriodKey());
-  var currentSeasonComment = getMemberSeasonComment(m, getCurrentPeriodKey());
-  var commentLabel = senior
-    ? "指導員メッセージ（本人に表示・" + seasonLabel + "）"
-    : "マイ進捗コメント（保護者・本人に表示・" + seasonLabel + "）";
+  var editing = findMemberMessageEntry(m, feedbackEditingMessageId);
+  var commentLabel = editing
+    ? "コメントを編集中（" + (formatSeasonLabelFromPeriodKey(editing.periodKey || getCurrentPeriodKey()) || "") + "・" + formatConfirmDate(editing.at) + "）"
+    : (senior
+      ? "新しい指導員メッセージ（本人に表示・" + seasonLabel + "）"
+      : "新しいコメント（保護者・本人に表示・" + seasonLabel + "）");
   var commentPlaceholder = senior
     ? "例：打ち込みの再現性が上がってきました。次は試合で使いましょう。"
     : "例：今日は礼法がとても良かったです。次は受け身からの反撃を意識しましょう。";
+  var commentValue = editing
+    ? stripSeasonHeaderFromComment(editing.memo || "")
+    : (feedbackComposingNew ? "" : feedbackCommentFieldValue(m));
+  var editBanner = editing
+    ? '<div class="feedback-edit-banner"><span>✏️ 履歴のコメントを編集中です。更新するとこの履歴が書き換わります。</span>' +
+      '<button type="button" class="btn btn-ghost btn-sm" data-action="cancelFeedbackMessageEdit">編集をやめる</button></div>'
+    : "";
+  var saveLabel = editing
+    ? "💾 更新する"
+    : ("💾 保存" + (isArchivedRosterMember(m) ? "（履歴のみ）" : "して会員に反映"));
   var archived = isArchivedRosterMember(m);
   var archivedBanner = archived
     ? '<div class="feedback-archived-banner">📦 退会アーカイブ（' + esc(formatRosterArchivedLabel(m)) + "）— 会員ページ・Jリーグには表示されません。履歴の確認・メモ保存はできます。</div>"
@@ -8294,6 +8586,12 @@ function renderFeedbackEditor(m) {
   var archiveActions = archived
     ? '<div class="feedback-archive-actions"><button type="button" class="btn btn-secondary btn-sm" data-action="restoreRosterMember" data-roster-id="' + esc(m.id) + '">↩ 在籍に復帰</button></div>'
     : '<div class="feedback-archive-actions"><button type="button" class="btn btn-ghost btn-sm" data-action="archiveRosterMember" data-roster-id="' + esc(m.id) + '">📦 退会でアーカイブ</button></div>';
+  var commentTools = '<div class="feedback-comment-tools">' +
+    '<button type="button" class="btn btn-secondary btn-sm" data-action="startNewFeedbackComment" data-roster-id="' + esc(m.id) + '">＋ 新しいコメント</button>' +
+    (!senior && canGenerateMemberCommentDraft(m)
+      ? '<button type="button" class="btn btn-secondary btn-sm" data-action="draftMemberComment" data-roster-id="' + esc(m.id) + '">📝 審査記録から下書き</button>'
+      : "") +
+    "</div>";
   return '<div class="card feedback-editor-card">' +
     archivedBanner +
     '<div class="feedback-editor-head">' +
@@ -8303,18 +8601,17 @@ function renderFeedbackEditor(m) {
     (metaBits.length ? '<div class="feedback-editor-meta">' + metaBits.join(" ／ ") + "</div>" : "") +
     (senior ? "" : renderMemberAwardsInline(m)) +
     renderFeedbackDraftBanner(m) +
-    renderFeedbackHistorySection(m) +
-    renderPastSeasonComments(m) +
+    editBanner +
     goalField +
     '<label class="feedback-field-label">' + esc(commentLabel) + "</label>" +
-    (!senior && canGenerateMemberCommentDraft(m)
-      ? '<div class="feedback-comment-tools"><button type="button" class="btn btn-secondary btn-sm" data-action="draftMemberComment" data-roster-id="' + esc(m.id) + '">📝 審査記録から下書き</button></div>'
-      : "") +
-    '<textarea id="feedbackCommentInput" class="feedback-textarea" rows="5" placeholder="' + esc(commentPlaceholder) + '">' + esc(feedbackCommentFieldValue(m)) + "</textarea>" +
+    commentTools +
+    '<textarea id="feedbackCommentInput" class="feedback-textarea" rows="5" placeholder="' + esc(commentPlaceholder) + '">' + esc(commentValue) + "</textarea>" +
     previewHtml +
-    '<button type="button" class="btn btn-primary btn-block feedback-save-btn" data-action="saveFeedback" data-roster-id="' + esc(m.id) + '">💾 保存' + (archived ? "（履歴のみ）" : "して会員に反映") + "</button>" +
+    '<button type="button" class="btn btn-primary btn-block feedback-save-btn" data-action="saveFeedback" data-roster-id="' + esc(m.id) + '">' + esc(saveLabel) + "</button>" +
     archiveActions +
     renderMemberCommentMetaHint(m) +
+    renderFeedbackMessageHistory(m) +
+    renderFeedbackHistorySection(m) +
     "</div>";
 }
 
@@ -11848,6 +12145,9 @@ function handleAppTap(e) {
   else if (action === "saveFeedback") saveFeedbackFromPage(target.getAttribute("data-roster-id"));
   else if (action === "saveFeedbackDraftRow") saveFeedbackDraftRow(target.getAttribute("data-roster-id"));
   else if (action === "loadFeedbackDraft") loadFeedbackDraft(target.getAttribute("data-roster-id"));
+  else if (action === "editFeedbackMessage") editFeedbackMessage(target.getAttribute("data-roster-id"), target.getAttribute("data-review-id"));
+  else if (action === "startNewFeedbackComment") startNewFeedbackComment(target.getAttribute("data-roster-id"));
+  else if (action === "cancelFeedbackMessageEdit") cancelFeedbackMessageEdit();
   else if (action === "insertGoalSheet") insertGoalSheetTemplate();
   else if (action === "openReviewHistory") openReviewHistoryModal(target.getAttribute("data-roster-id"));
   else if (action === "closeReviewHistory") closeReviewHistoryModal();
