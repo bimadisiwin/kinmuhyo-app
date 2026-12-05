@@ -4897,6 +4897,11 @@ var ELEMENTARY_GRADE_HINTS = {
   "r-1781841190028-633": 2 // しんぺい
 };
 
+// 中学学年ヒント（JC星取表の学年順。会員APIはroster空のため必須）
+var JUNIOR_HIGH_GRADE_HINTS = {
+  "r-senior-きゅうた": 2 // 中2
+};
+
 function isJcPromotionSeasonKey(seasonKey) {
   return seasonKey === "autumn" || seasonKey === "winter";
 }
@@ -5006,28 +5011,48 @@ function isJcSeniorLeaguePlayer(player, s) {
   return getJcPlayerSortTier(player, s) <= 1;
 }
 
+function normalizeJuniorHighGrade(raw) {
+  var n = parseInt(raw, 10);
+  if (isNaN(n) || n < 1 || n > 3) return 0;
+  return n;
+}
+
+function getMemberJuniorHighGrade(member) {
+  if (!member) return 0;
+  var g = normalizeJuniorHighGrade(member.juniorGrade);
+  if (g) return g;
+  var hint = JUNIOR_HIGH_GRADE_HINTS[member.id];
+  if (hint) {
+    member.juniorGrade = hint;
+    return hint;
+  }
+  return 0;
+}
+
 /**
  * 会員API(/data)は roster が空のため、rosterId パターンと学年ヒントからも判定する。
- * 戻り値: { tier: 0高校生以上/1中学生/2小学生, grade: 小学校学年(なければ0) }
+ * 戻り値: { tier: 0高校生以上/1中学生/2小学生, grade: 並び用学年(中学1-3 or 小学1-6) }
  */
 function resolveJcPlayerSortMeta(player, s) {
   s = s || state;
   var rid = player && player.rosterId ? String(player.rosterId) : "";
   var m = rid ? findRosterMemberInState(s, player.rosterId) : null;
-  var grade = m ? getMemberElementaryGrade(m) : 0;
-  if (!grade && rid && ELEMENTARY_GRADE_HINTS[rid]) grade = ELEMENTARY_GRADE_HINTS[rid];
+  var elemGrade = m ? getMemberElementaryGrade(m) : 0;
+  if (!elemGrade && rid && ELEMENTARY_GRADE_HINTS[rid]) elemGrade = ELEMENTARY_GRADE_HINTS[rid];
+  var juniorGrade = m ? getMemberJuniorHighGrade(m) : 0;
+  if (!juniorGrade && rid && JUNIOR_HIGH_GRADE_HINTS[rid]) juniorGrade = JUNIOR_HIGH_GRADE_HINTS[rid];
 
   if (m) {
     var g = String(m.group || "").trim();
-    if (g === "高校生以上") return { tier: 0, grade: grade };
-    if (g === "中学生" || isSeniorMember(m)) return { tier: 1, grade: grade };
-    return { tier: 2, grade: grade };
+    if (g === "高校生以上") return { tier: 0, grade: juniorGrade || 0 };
+    if (g === "中学生" || isSeniorMember(m)) return { tier: 1, grade: juniorGrade };
+    return { tier: 2, grade: elemGrade };
   }
 
   // roster なし（会員閲覧）: IDから推定。不明な JC 所属は中学生扱い。
-  if (rid.indexOf("r-senior-") === 0) return { tier: 1, grade: 0 };
-  if (rid.indexOf("r-pre-") === 0 || (rid && ELEMENTARY_GRADE_HINTS[rid])) return { tier: 2, grade: grade };
-  return { tier: 1, grade: 0 };
+  if (rid.indexOf("r-senior-") === 0) return { tier: 1, grade: juniorGrade };
+  if (rid.indexOf("r-pre-") === 0 || (rid && ELEMENTARY_GRADE_HINTS[rid])) return { tier: 2, grade: elemGrade };
+  return { tier: 1, grade: juniorGrade };
 }
 
 /** JC星取表の並び: 高校生以上 → 中学生 → 小学生。同学年内は学年の高い順。 */
@@ -5046,7 +5071,7 @@ function compareJcGridPlayers(a, b, s) {
   if (ta !== tb) return ta - tb;
   var ga = getJcPlayerSortGrade(a, s);
   var gb = getJcPlayerSortGrade(b, s);
-  if (ga !== gb) return gb - ga; // 学年の高い順（小6→小1）
+  if (ga !== gb) return gb - ga; // 学年の高い順（中2→中1／小6→小1）
   var aa = a && a.active === false ? 1 : 0;
   var bb = b && b.active === false ? 1 : 0;
   if (aa !== bb) return aa - bb;
