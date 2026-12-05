@@ -952,6 +952,28 @@ body.member-mode .card-title.my-progress-section-title { font-size: var(--fluid-
   padding-top: var(--fluid-space-sm);
   border-top: 1px dashed var(--line);
 }
+.roster-login-pass {
+  margin-top: 6px; font-size: var(--fluid-text-2xs); color: var(--text);
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+}
+.roster-login-pass code,
+.roster-pass-code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: .92em; background: #f3efe8; padding: 2px 6px; border-radius: 6px;
+}
+.roster-login-pass-missing { color: #b83232; }
+.roster-pass-table {
+  width: 100%; border-collapse: collapse; font-size: var(--fluid-text-sm);
+}
+.roster-pass-table th,
+.roster-pass-table td {
+  text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: middle;
+}
+.roster-pass-table th { font-size: var(--fluid-text-2xs); color: var(--muted); font-weight: 700; }
+.instructor-preview-banner {
+  border-left: 3px solid var(--accent2);
+  margin-bottom: var(--fluid-space-md);
+}
 .points { font-size: var(--fluid-text-xl); font-weight: 800; color: var(--accent2); min-width: calc(32px + 0.5vw); text-align: right; }
 .points-label { font-size: var(--fluid-text-2xs); color: var(--muted); text-align: right; }
 .standings-print { display: none; }
@@ -2051,6 +2073,7 @@ let modalCtx = null;
 let viewingArchiveId = null;
 let isMemberMode = false;
 let myRosterId = "";
+let instructorPreviewRosterId = "";
 let feedbackRosterId = "";
 let feedbackFilterMode = "all";
 let feedbackEditingMessageId = "";
@@ -2347,6 +2370,15 @@ function formatBirthMdDisplay(birthMd) {
   var md = normalizeBirthMd(birthMd);
   if (!md) return "";
   return parseInt(md.slice(0, 2), 10) + "/" + parseInt(md.slice(2, 4), 10);
+}
+
+/** 会員ログイン合言葉（名前＋誕生日MMDD）。未登録なら空文字 */
+function getMemberLoginPassphrase(m) {
+  if (!m) return "";
+  var name = String(m.name || "").trim();
+  var md = normalizeBirthMd(m.birthMd);
+  if (!name || !md) return "";
+  return name + md;
 }
 
 function parseMemberLoginInput(raw) {
@@ -2650,6 +2682,45 @@ function openMyProgress() {
     return;
   }
   openMemberLoginModal();
+}
+
+function previewMemberPage(rosterId) {
+  if (isMemberMode || isReadonly()) return;
+  var m = findRosterMember(rosterId);
+  if (!m || isArchivedRosterMember(m)) {
+    showToast("館員が見つかりません", { type: "warn" });
+    return;
+  }
+  instructorPreviewRosterId = rosterId;
+  setView("myprogress");
+  var pass = getMemberLoginPassphrase(m);
+  showToast(
+    m.name + "さんの会員ページを表示中" + (pass ? "（合言葉: " + pass + "）" : "（誕生日未登録）"),
+    { type: "ok", duration: 3200 }
+  );
+}
+
+function closeMemberPagePreview() {
+  instructorPreviewRosterId = "";
+  setView("master");
+}
+
+function copyMemberLoginPassphrase(rosterId) {
+  if (isMemberMode) return;
+  var m = findRosterMember(rosterId);
+  var pass = getMemberLoginPassphrase(m);
+  if (!pass) {
+    showToast("誕生日未登録のため合言葉を作れません", { type: "warn" });
+    return;
+  }
+  function done(ok) {
+    showToast(ok ? (m.name + "さんの合言葉をコピーしました: " + pass) : ("合言葉: " + pass), { type: "ok", duration: 2800 });
+  }
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(pass).then(function() { done(true); }).catch(function() { done(false); });
+  } else {
+    done(false);
+  }
 }
 
 function applyMemberModeUI() {
@@ -8377,6 +8448,11 @@ function sortRosterByName(list) {
 function renderRosterLedgerMemberRow(m) {
   var leagues = getMemberLeagueLabels(m.id);
   var senior = isSeniorMember(m);
+  var pass = getMemberLoginPassphrase(m);
+  var passHtml = pass
+    ? '<div class="roster-login-pass">🔑 合言葉 <code>' + esc(pass) + "</code>" +
+      ' <button type="button" class="btn btn-ghost btn-sm" data-action="copyMemberLoginPassphrase" data-roster-id="' + esc(m.id) + '">コピー</button></div>'
+    : '<div class="roster-login-pass roster-login-pass-missing">🔑 合言葉なし（誕生日未登録）</div>';
   return '<div class="stripe-roster-row">' +
     '<div class="stripe-roster-main">' +
     '<div class="stripe-roster-name">' +
@@ -8389,6 +8465,7 @@ function renderRosterLedgerMemberRow(m) {
     (leagues.length ? " ／ 所属: " + esc(leagues.join("・")) : "") +
     (m.birthMd ? " ／ 誕生日: " + esc(formatBirthMdDisplay(m.birthMd)) : " ／ <span style=\"color:#b83232\">誕生日未登録</span>") +
     "</div>" +
+    passHtml +
     (senior ? "" : '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;align-items:center">' +
     '<label style="font-size:.66rem;color:var(--muted)">学年</label>' +
     '<select data-roster-field="grade" data-roster-id="' + esc(m.id) + '" style="font-size:.72rem;padding:4px 6px;border:1px solid var(--line);border-radius:8px" title="小学校学年（秋・冬のJC昇格判定に使用）">' +
@@ -8401,6 +8478,7 @@ function renderRosterLedgerMemberRow(m) {
     '<button type="button" class="btn btn-ghost btn-sm" data-action="adjustAttendance" data-roster-id="' + esc(m.id) + '" data-delta="1">＋出席</button></div>') +
     "</div>" +
     '<div class="stripe-roster-actions">' +
+    '<button type="button" class="btn btn-secondary btn-sm" data-action="previewMemberPage" data-roster-id="' + esc(m.id) + '">成長ノート確認</button>' +
     (senior ? "" : renderReviewHistoryButton(m)) +
     '<button type="button" class="btn btn-danger btn-sm" data-action="removeRosterMember" data-roster-id="' + esc(m.id) + '">削除</button>' +
     "</div></div>";
@@ -8458,8 +8536,33 @@ function renderRosterLedgerSeniorCard() {
     "</div>";
 }
 
+function renderMemberLoginPassphraseListCard() {
+  var roster = sortRosterByName(getRosterList());
+  if (!roster.length) return "";
+  var rows = roster.map(function(m) {
+    var pass = getMemberLoginPassphrase(m);
+    return '<tr>' +
+      '<td>' + esc(m.name) + "</td>" +
+      '<td>' + esc(m.group || "—") + "</td>" +
+      '<td>' + (pass ? '<code class="roster-pass-code">' + esc(pass) + "</code>" : '<span style="color:#b83232">未登録</span>') + "</td>" +
+      '<td style="white-space:nowrap">' +
+      (pass ? '<button type="button" class="btn btn-ghost btn-sm" data-action="copyMemberLoginPassphrase" data-roster-id="' + esc(m.id) + '">コピー</button> ' : "") +
+      '<button type="button" class="btn btn-secondary btn-sm" data-action="previewMemberPage" data-roster-id="' + esc(m.id) + '">確認</button>' +
+      "</td></tr>";
+  }).join("");
+  return '<div class="card">' +
+    '<div class="card-title">🔑 会員ページの合言葉一覧</div>' +
+    '<p style="font-size:.66rem;color:var(--muted);margin:-4px 0 10px;line-height:1.45">' +
+    "合言葉は <strong>名前＋誕生日（月日4桁）</strong> です（例：ゆうすけ0610）。会員URLは <code>?mode=member</code>。" +
+    "「確認」で指導者画面から成長ノートをそのまま見れます。</p>" +
+    '<div style="overflow-x:auto">' +
+    '<table class="roster-pass-table"><thead><tr><th>名前</th><th>グループ</th><th>合言葉</th><th></th></tr></thead><tbody>' +
+    rows + "</tbody></table></div></div>";
+}
+
 function renderRosterLedgerCard() {
-  return renderRosterLedgerJuniorCard() + renderRosterLedgerSeniorCard() + renderRosterLedgerStaffCard();
+  return renderMemberLoginPassphraseListCard() +
+    renderRosterLedgerJuniorCard() + renderRosterLedgerSeniorCard() + renderRosterLedgerStaffCard();
 }
 
 function renderRosterLedgerSection() {
@@ -10663,6 +10766,7 @@ function setView(v) {
     if (v !== "main" && v !== "playoff" && v !== "awards" && v !== "myprogress") return;
   }
   if (v === "match") v = "main";
+  if (v !== "myprogress") instructorPreviewRosterId = "";
   currentView = v;
   if (v === "feedback") restoreFeedbackRosterSelection();
   document.querySelectorAll(".view-tab").forEach(el => {
@@ -11139,13 +11243,29 @@ function render() {
     }
     return;
   }
-  if (currentView === "myprogress" && isMemberMode) {
-    if (!myRosterId) {
-      main.innerHTML = renderMemberLinkRequiredPage();
+  if (currentView === "myprogress") {
+    if (isMemberMode) {
+      if (!myRosterId) {
+        main.innerHTML = renderMemberLinkRequiredPage();
+        return;
+      }
+      main.innerHTML = renderMyProgressPage(myRosterId);
       return;
     }
-    main.innerHTML = renderMyProgressPage(myRosterId);
-    return;
+    if (instructorPreviewRosterId) {
+      var previewMember = findRosterMember(instructorPreviewRosterId);
+      var pass = getMemberLoginPassphrase(previewMember);
+      var banner = '<div class="card instructor-preview-banner">' +
+        '<div style="font-size:.88rem;font-weight:700;margin:0 0 6px">👀 会員ページ確認（指導者プレビュー）</div>' +
+        '<p style="font-size:.72rem;color:var(--muted);margin:0 0 10px;line-height:1.5">' +
+        esc(previewMember ? previewMember.name : "") + "さんの成長ノートを、会員と同じ表示で確認しています。" +
+        (pass ? "<br>合言葉: <code>" + esc(pass) + "</code>" : "<br><span style=\"color:#b83232\">誕生日未登録のため合言葉なし</span>") +
+        "</p>" +
+        '<button type="button" class="btn btn-secondary btn-sm" data-action="closeMemberPagePreview">確認を終了して台帳へ戻る</button>' +
+        "</div>";
+      main.innerHTML = banner + renderMyProgressPage(instructorPreviewRosterId);
+      return;
+    }
   }
   if (currentView === "master") {
     if (ctx.readonly) {
@@ -12401,6 +12521,9 @@ function handleAppTap(e) {
   }
   else if (action === "saveRosterMemberDisplay") saveRosterMemberDisplay(target.getAttribute("data-roster-id"));
   else if (action === "selectFeedbackMember") selectFeedbackMember(target.getAttribute("data-roster-id"));
+  else if (action === "previewMemberPage") previewMemberPage(target.getAttribute("data-roster-id"));
+  else if (action === "closeMemberPagePreview") closeMemberPagePreview();
+  else if (action === "copyMemberLoginPassphrase") copyMemberLoginPassphrase(target.getAttribute("data-roster-id"));
   else if (action === "saveFeedback") saveFeedbackFromPage(target.getAttribute("data-roster-id"));
   else if (action === "saveFeedbackDraftRow") saveFeedbackDraftRow(target.getAttribute("data-roster-id"));
   else if (action === "loadFeedbackDraft") loadFeedbackDraft(target.getAttribute("data-roster-id"));
