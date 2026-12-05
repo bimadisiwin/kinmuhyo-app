@@ -5078,11 +5078,46 @@ function compareJcGridPlayers(a, b, s) {
   return String((a && a.name) || "").localeCompare(String((b && b.name) || ""), "ja");
 }
 
-function sortJcPlayersSeniorsFirst(s) {
+/** J1〜J3・プレなど（小学生中心）: 学年の高い順 → ストライプ → 名前 */
+function getElementaryPlayerSortGrade(player, s) {
   s = s || state;
-  var chu = findLeagueInState(s, "chu");
-  if (!chu || !Array.isArray(chu.players)) return;
-  chu.players.sort(function(a, b) { return compareJcGridPlayers(a, b, s); });
+  var rid = player && player.rosterId ? String(player.rosterId) : "";
+  var m = rid ? findRosterMemberInState(s, player.rosterId) : null;
+  var grade = m ? getMemberElementaryGrade(m) : 0;
+  if (!grade && rid && ELEMENTARY_GRADE_HINTS[rid]) grade = ELEMENTARY_GRADE_HINTS[rid];
+  return grade;
+}
+
+function compareElementaryLeaguePlayers(a, b, s) {
+  s = s || state;
+  var aa = a && a.active === false ? 1 : 0;
+  var bb = b && b.active === false ? 1 : 0;
+  if (aa !== bb) return aa - bb;
+  var ga = getElementaryPlayerSortGrade(a, s);
+  var gb = getElementaryPlayerSortGrade(b, s);
+  if (ga !== gb) return gb - ga;
+  var sa = getStripes(a);
+  var sb = getStripes(b);
+  if (sa !== sb) return sb - sa;
+  return String((a && a.name) || "").localeCompare(String((b && b.name) || ""), "ja");
+}
+
+/** 星取表・リーグ設定の表示順（指導者／会員共通） */
+function compareLeagueDisplayPlayers(league, a, b, s) {
+  if (league && league.id === "chu") return compareJcGridPlayers(a, b, s);
+  return compareElementaryLeaguePlayers(a, b, s);
+}
+
+function sortLeaguePlayersForDisplay(s) {
+  s = s || state;
+  (s.leagues || []).forEach(function(league) {
+    if (!league || !Array.isArray(league.players)) return;
+    league.players.sort(function(a, b) { return compareLeagueDisplayPlayers(league, a, b, s); });
+  });
+}
+
+function sortJcPlayersSeniorsFirst(s) {
+  sortLeaguePlayersForDisplay(s);
 }
 
 function moveRosterPlayerToLeagueInState(s, rosterId, targetLeagueId) {
@@ -8513,7 +8548,6 @@ function computeStats(league) {
       else stats[p.id].losses++;
     }
   }
-  const isChu = league && league.id === "chu";
   const sorted = players.map(function(p) {
     return Object.assign({}, p, stats[p.id], {
       rank: 1 + players.filter(function(q) {
@@ -8522,11 +8556,7 @@ function computeStats(league) {
       }).length
     });
   }).sort(function(a, b) {
-    if (isChu) {
-      var as = isJcSeniorLeaguePlayer(a) ? 0 : 1;
-      var bs = isJcSeniorLeaguePlayer(b) ? 0 : 1;
-      if (as !== bs) return as - bs;
-    }
+    // 順位表は勝点順（学年順は星取表・選手一覧側）
     return (a.played === 0 ? 1 : 0) - (b.played === 0 ? 1 : 0) ||
       b.points - a.points ||
       a.name.localeCompare(b.name, "ja");
@@ -10135,12 +10165,7 @@ function renderGrid(league, sorted, opts) {
   sorted.forEach(p => statMap[p.id] = p);
   var totalRequired = Math.max(0, sorted.length - 1);
   const players = league.players.slice().sort(function(a, b) {
-    if (league.id === "chu") return compareJcGridPlayers(a, b);
-    const aa = a.active === false ? 1 : 0;
-    const bb = b.active === false ? 1 : 0;
-    if (aa !== bb) return aa - bb;
-    if (aa === 1) return a.name.localeCompare(b.name, "ja");
-    return getStripes(b) - getStripes(a) || a.name.localeCompare(b.name, "ja");
+    return compareLeagueDisplayPlayers(league, a, b);
   });
   if (!players.length) {
     return `<div class="card">
@@ -10268,7 +10293,10 @@ function renderMasterSettingsPage() {
 function renderLeagueSettings(league) {
   const pr = state.pointRule;
   const activeCount = getActivePlayers(league).length;
-  const playerItems = league.players.map((p, i) =>
+  const settingsPlayers = league.players.slice().sort(function(a, b) {
+    return compareLeagueDisplayPlayers(league, a, b);
+  });
+  const playerItems = settingsPlayers.map((p, i) =>
     `<div class="player-item">
       <span style="color:var(--muted);font-size:.72rem;width:20px">${i+1}</span>
       <input value="${esc(p.name)}" data-rename-player="${esc(p.id)}">
