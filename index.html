@@ -5008,19 +5008,44 @@ function isJcSeniorLeaguePlayer(player, s) {
   return isSeniorMember(m);
 }
 
+/** JC星取表の並び: 高校生以上 → 中学生 → その他。同学年内は学年の高い順。 */
+function getJcPlayerSortTier(player, s) {
+  s = s || state;
+  var m = player && player.rosterId ? findRosterMemberInState(s, player.rosterId) : null;
+  if (!m) return 2;
+  var g = String(m.group || "").trim();
+  if (g === "高校生以上") return 0;
+  if (g === "中学生") return 1;
+  if (isSeniorMember(m)) return 1;
+  return 2;
+}
+
+function getJcPlayerSortGrade(player, s) {
+  s = s || state;
+  var m = player && player.rosterId ? findRosterMemberInState(s, player.rosterId) : null;
+  if (!m) return 0;
+  return getMemberElementaryGrade(m);
+}
+
+function compareJcGridPlayers(a, b, s) {
+  s = s || state;
+  var ta = getJcPlayerSortTier(a, s);
+  var tb = getJcPlayerSortTier(b, s);
+  if (ta !== tb) return ta - tb;
+  var ga = getJcPlayerSortGrade(a, s);
+  var gb = getJcPlayerSortGrade(b, s);
+  if (ga !== gb) return gb - ga; // 学年の高い順（小6→小1）
+  var aa = a && a.active === false ? 1 : 0;
+  var bb = b && b.active === false ? 1 : 0;
+  if (aa !== bb) return aa - bb;
+  return String((a && a.name) || "").localeCompare(String((b && b.name) || ""), "ja");
+}
+
 function sortJcPlayersSeniorsFirst(s) {
   s = s || state;
   var chu = findLeagueInState(s, "chu");
   if (!chu || !Array.isArray(chu.players)) return;
-  chu.players.sort(function(a, b) {
-    var as = isJcSeniorLeaguePlayer(a, s) ? 0 : 1;
-    var bs = isJcSeniorLeaguePlayer(b, s) ? 0 : 1;
-    if (as !== bs) return as - bs;
-    var aa = a.active === false ? 1 : 0;
-    var bb = b.active === false ? 1 : 0;
-    if (aa !== bb) return aa - bb;
-    return String(a.name || "").localeCompare(String(b.name || ""), "ja");
-  });
+  chu.players.sort(function(a, b) { return compareJcGridPlayers(a, b, s); });
 }
 
 function moveRosterPlayerToLeagueInState(s, rosterId, targetLeagueId) {
@@ -10073,11 +10098,7 @@ function renderGrid(league, sorted, opts) {
   sorted.forEach(p => statMap[p.id] = p);
   var totalRequired = Math.max(0, sorted.length - 1);
   const players = league.players.slice().sort(function(a, b) {
-    if (league.id === "chu") {
-      var as = isJcSeniorLeaguePlayer(a) ? 0 : 1;
-      var bs = isJcSeniorLeaguePlayer(b) ? 0 : 1;
-      if (as !== bs) return as - bs;
-    }
+    if (league.id === "chu") return compareJcGridPlayers(a, b);
     const aa = a.active === false ? 1 : 0;
     const bb = b.active === false ? 1 : 0;
     if (aa !== bb) return aa - bb;
