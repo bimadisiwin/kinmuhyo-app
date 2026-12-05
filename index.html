@@ -3949,6 +3949,7 @@ function reconcileSeasonIdentity(s) {
   if (!s.seasonKey || seasonKeyOrder(s.seasonKey) < 0) s.seasonKey = detectSeasonKey(new Date());
   s.season = s.fiscalYear;
   s.seasonId = s.fiscalYear + "-" + s.seasonKey;
+  s.seasonLabel = formatSeasonLabel(s.fiscalYear, s.seasonKey);
   return s;
 }
 
@@ -8363,10 +8364,13 @@ function flushFeedbackInputsFromDom() {
   if (!m) return;
   var commentEl = document.getElementById("feedbackCommentInput");
   var goalEl = document.getElementById("feedbackGoalInput");
+  // 編集中・新規作成中は、空欄のままでの誤上書きを防ぐ
   if (commentEl && !feedbackEditingMessageId && !feedbackComposingNew) {
     var text = commentEl.value || "";
     if (getMemberSeasonComment(m)) {
-      setMemberSeasonComment(m, getCurrentPeriodKey(), text, { source: "manual" });
+      if (String(text).trim()) {
+        setMemberSeasonComment(m, getCurrentPeriodKey(), text, { source: "manual" });
+      }
     } else if (text.trim()) {
       if (String(m.memberCommentDraft || "") !== text) {
         applyMemberCommentDraft(m, text, (m.memberCommentDraftMeta && m.memberCommentDraftMeta.source) || "manual");
@@ -8374,6 +8378,18 @@ function flushFeedbackInputsFromDom() {
     }
   }
   if (goalEl) m.personalGoal = goalEl.value || "";
+}
+
+function scrollFeedbackEditorIntoView() {
+  requestAnimationFrame(function() {
+    var el = document.getElementById("feedbackEditor") || document.querySelector(".feedback-editor-card");
+    if (!el || !el.scrollIntoView) return;
+    try {
+      el.scrollIntoView({ behavior: "smooth", block: "start" });
+    } catch (e) {
+      el.scrollIntoView(true);
+    }
+  });
 }
 
 function filterRosterForFeedbackMode(list, mode) {
@@ -8402,6 +8418,7 @@ function selectFeedbackMember(rosterId) {
     else sessionStorage.removeItem(FEEDBACK_ROSTER_KEY);
   } catch (e) {}
   render();
+  if (feedbackRosterId) scrollFeedbackEditorIntoView();
 }
 
 function editFeedbackMessage(rosterId, reviewId) {
@@ -8419,6 +8436,7 @@ function editFeedbackMessage(rosterId, reviewId) {
   closeFeedbackMessageHistoryModal();
   try { sessionStorage.setItem(FEEDBACK_ROSTER_KEY, feedbackRosterId); } catch (e) {}
   render();
+  scrollFeedbackEditorIntoView();
   var commentEl = document.getElementById("feedbackCommentInput");
   if (commentEl) {
     commentEl.value = stripSeasonHeaderFromComment(review.memo || "");
@@ -8479,6 +8497,14 @@ function saveFeedbackFromPage(rosterId) {
       render();
       showToast(m.name + "さんのコメントを更新しました ✓", { type: "ok", duration: 2500 });
       return;
+    }
+    if (!String(savedComment).trim()) {
+      if (getMemberSeasonComment(m)) {
+        if (!confirm(m.name + "さんの会員表示コメントを空にして消しますか？\n（履歴からも消したい場合は、コメント履歴の削除を使ってください）")) return;
+      } else {
+        showToast("コメントが空です", { type: "warn" });
+        return;
+      }
     }
     setMemberSeasonComment(m, getCurrentPeriodKey(), savedComment, { source: "manual" });
     touchMemberCommentMeta(m, true);
@@ -8670,7 +8696,7 @@ function renderFeedbackEditor(m) {
       ? '<button type="button" class="btn btn-secondary btn-sm" data-action="draftMemberComment" data-roster-id="' + esc(m.id) + '">📝 審査記録から下書き</button>'
       : "") +
     "</div>";
-  return '<div class="card feedback-editor-card">' +
+  return '<div class="card feedback-editor-card" id="feedbackEditor">' +
     archivedBanner +
     '<div class="feedback-editor-head">' +
     '<div class="feedback-editor-name">' + (senior ? '<span class="feedback-senior-badge">🎯 ' + esc(m.group || "中学生以上") + "</span> " : "") + esc(m.name) + "さん</div>" +
@@ -10490,6 +10516,17 @@ function setView(v) {
   var myBtn = document.getElementById("btnMyProgress");
   if (myBtn) myBtn.classList.toggle("active", v === "myprogress");
   render();
+  if (v === "feedback") {
+    if (feedbackRosterId) scrollFeedbackEditorIntoView();
+    if (ghReady()) {
+      cloudPullIfNewer(true).then(function(updated) {
+        if (updated && currentView === "feedback") {
+          render();
+          if (feedbackRosterId) scrollFeedbackEditorIntoView();
+        }
+      });
+    }
+  }
 }
 
 function selectLeague(id) {
