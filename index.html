@@ -4236,10 +4236,10 @@ function ensureJuniorHighLeague(s) {
     l = s.leagues[i];
     if (!l || l.id !== "chu") continue;
     exists = true;
-    // 旧表示名「中学部」を JCリーグ に寄せる（端末の古いlocalStorage上書き対策）
-    if (!l.name || l.name === "中学部" || l.name === "中学") l.name = "JCリーグ";
+    // 旧表示名「中学部」「JCリーグ」を JC に寄せる（端末の古いlocalStorage上書き対策）
+    if (!l.name || l.name === "中学部" || l.name === "中学" || l.name === "JCリーグ") l.name = "JC";
   }
-  if (!exists) s.leagues.push({ id: "chu", name: "JCリーグ", players: [], results: {} });
+  if (!exists) s.leagues.push({ id: "chu", name: "JC", players: [], results: {} });
   return s;
 }
 
@@ -4304,9 +4304,9 @@ function enforceSeasonLeagueShape(s) {
         a.leagues.forEach(function(l) {
           if (!l || l.id !== "chu") return;
           hasChu = true;
-          if (!l.name || l.name === "中学部" || l.name === "中学") l.name = "JCリーグ";
+          if (!l.name || l.name === "中学部" || l.name === "中学" || l.name === "JCリーグ") l.name = "JC";
         });
-        if (!hasChu) a.leagues.push({ id: "chu", name: "JCリーグ", players: [], results: {} });
+        if (!hasChu) a.leagues.push({ id: "chu", name: "JC", players: [], results: {} });
       }
       a.leagues = sortLeaguesBySeasonOrder(a.leagues, a.seasonKey);
     });
@@ -4873,7 +4873,7 @@ function findPlayerName(league, playerId) {
 
 var STRIPE_MAX = 5;
 var LEAGUE_STRIPE_MIN = { pre: 0, j3: 0, j2: 2, j1: 3, chu: 4 };
-// 秋・冬: 小学6年かつストライプ4本以上 → JCリーグへ上げる
+// 秋・冬: 小学6年かつストライプ4本以上 → JCへ上げる
 var JC_PROMOTION_MIN_STRIPES = 4;
 var JC_PROMOTION_GRADE = 6;
 
@@ -4941,7 +4941,7 @@ function findLeagueInState(s, leagueId) {
   return null;
 }
 
-/** 秋・冬シーズンで、小6かつ4本以上を JCリーグへ移す。戻り値は移動人数。 */
+/** 秋・冬シーズンで、小6かつ4本以上を JCへ移す。戻り値は移動人数。 */
 function applyJcAutumnWinterPromotion(s) {
   s = s || state;
   if (!s || !isJcPromotionSeasonKey(s.seasonKey)) return 0;
@@ -6021,7 +6021,7 @@ function renderSeniorMyProgressPage(rosterId) {
     '<div class="card my-progress-comment-card">' +
     '<div class="card-title my-progress-section-title">指導員からのフィードバック</div>' +
     msgHtml +
-    '<p class="my-progress-note">※ 中学生以上はストライプ・小学生Jリーグ（J1〜J3）の対象外です。JCリーグの結果は下で確認できます。</p>' +
+    '<p class="my-progress-note">※ 中学生以上はストライプ・小学生Jリーグ（J1〜J3）の対象外です。JCの結果は下で確認できます。</p>' +
     "</div>" +
     '<div class="card"><div class="card-title my-progress-section-title">道場内リーグの結果</div>' + renderMyProgressLeagueStats(member.id) + "</div>" +
     renderMyAwardsSection(member) +
@@ -6132,14 +6132,14 @@ function getLeagueStripeWarningKid(rosterId, stripes) {
 }
 
 function getRecommendedLeagueLabel(stripes, member) {
-  if (member && memberQualifiesForJcPromotion(member, state && state.seasonKey)) return "JCリーグ（秋・冬・小6・4本以上）";
+  if (member && memberQualifiesForJcPromotion(member, state && state.seasonKey)) return "JC（秋・冬・小6・4本以上）";
   if (stripes >= 3) return "J1圏（上位7名が昇格）";
   if (stripes >= 2) return "J2";
   return "J3（希望者）";
 }
 
 function getRecommendedLeagueLabelKid(stripes, member) {
-  if (member && memberQualifiesForJcPromotion(member, state && state.seasonKey)) return "JCリーグ";
+  if (member && memberQualifiesForJcPromotion(member, state && state.seasonKey)) return "JC";
   if (stripes >= 3) return "J1（トップリーグ）";
   if (stripes >= 2) return "J2";
   return "J3（希望すれば出られるよ）";
@@ -8304,7 +8304,7 @@ function renderStripesPage() {
     '<p style="font-size:.72rem;line-height:1.55">プレ: 0本 ／ J3: 希望者 ／ J2: 2本以上 ／ J1: 3本以上 ／ JC: 中学生＋（秋・冬）小6・4本以上<br>' +
     "🏆 表示順は <b>JC → J1 → J2 → J3</b>（JCが最上位）<br>" +
     "🏆 J1はストライプ3本以上のうち、プレリーグ上位7名が昇格対象<br>" +
-    "🍁❄️ 秋・冬シーズンは <b>小学6年かつストライプ4本以上</b> を <b>JCリーグ</b> へ上げます（マスターで学年を設定）<br>" +
+    "🍁❄️ 秋・冬シーズンは <b>小学6年かつストライプ4本以上</b> を <b>JC</b> へ上げます（マスターで学年を設定）<br>" +
     "⚠ は所属リーグに対してストライプ不足の警告です。</p></div>";
 }
 
@@ -10181,7 +10181,7 @@ function renderSeasonSettings() {
   }).join("") : `<div style="font-size:.78rem;color:var(--muted);padding:8px 0">アーカイブはまだありません</div>`;
   return `<div class="card">
     <div class="card-title">シーズン（年間4シーズン制）</div>
-    <p style="font-size:.72rem;color:var(--muted);margin-bottom:8px;line-height:1.5">🌸春(4-6月) → ☀️夏(7-9月) → 🍁秋(10-12月) → ❄️冬(1-3月)。3ヶ月ごとに入れ替え戦＆昇格式。各シーズン末にアーカイブしてください。<br>🍁❄️ 秋・冬は小学6年・ストライプ4本以上を JCリーグへ自動で上げます。</p>
+    <p style="font-size:.72rem;color:var(--muted);margin-bottom:8px;line-height:1.5">🌸春(4-6月) → ☀️夏(7-9月) → 🍁秋(10-12月) → ❄️冬(1-3月)。3ヶ月ごとに入れ替え戦＆昇格式。各シーズン末にアーカイブしてください。<br>🍁❄️ 秋・冬は小学6年・ストライプ4本以上を JCへ自動で上げます。</p>
     <div class="form-row"><label>年度</label><input id="fiscalYearInput" value="${esc(state.fiscalYear)}"></div>
     <div class="season-picker">${chips}</div>
     <div style="font-size:.78rem;color:var(--accent2);font-weight:700;margin-bottom:10px">現在: ${esc(formatSeasonLabel(state.fiscalYear, state.seasonKey))}</div>
@@ -10514,8 +10514,8 @@ function archiveCurrentSeason() {
     });
   }
   var jcText = jcPreview.length
-    ? "\n\n【JCリーグへ（小6・4本以上）】\n・" + jcPreview.join("、")
-    : (isJcPromotionSeasonKey(next.seasonKey) ? "\n\n【JCリーグへ】該当なし（学年未設定・条件不足）" : "");
+    ? "\n\n【JCへ（小6・4本以上）】\n・" + jcPreview.join("、")
+    : (isJcPromotionSeasonKey(next.seasonKey) ? "\n\n【JCへ】該当なし（学年未設定・条件不足）" : "");
   if (!confirm(label + " の星取表・順位をアーカイブしますか？\n\n・全リーグの対戦結果はリセットされます\n・選手名・参加設定は保持されます\n・次シーズン: " + nextLabel + promoText + jcText)) return;
   var entry = {
     id: state.seasonId + "-" + Date.now(),
