@@ -4877,7 +4877,7 @@ var LEAGUE_STRIPE_MIN = { pre: 0, j3: 0, j2: 2, j1: 3, chu: 4 };
 var JC_PROMOTION_MIN_STRIPES = 4;
 var JC_PROMOTION_GRADE = 6;
 
-// 2026年度の学年ヒント（端末同期で grade が消えても秋冬のJC昇格を維持）
+// 2026年度の学年ヒント（会員APIはroster空のため必須。出典: 会員台帳_整理 2026/09/21）
 var ELEMENTARY_GRADE_HINTS = {
   "r-pre-0": 6, // ひかる
   "r-pre-1": 6, // だいと（有木 大翔）
@@ -4885,23 +4885,42 @@ var ELEMENTARY_GRADE_HINTS = {
   "r-pre-3": 6, // るあ
   "r-pre-4": 6, // そうすけ
   "r-pre-7": 5, // ゆいか
-  "r-pre-8": 4, // だいち（2025年度小3→2026小4）
-  "r-pre-9": 4, // たいせい（2025年度小3→2026小4）
+  "r-1782390309085": 5, // のはな
+  "r-pre-8": 4, // だいち
+  "r-pre-9": 4, // たいせい
   "r-pre-10": 4, // めい
   "r-pre-11": 4, // しょうき
+  "r-20260921-002": 4, // ごうし
   "r-pre-12": 3, // えりか
   "r-pre-13": 3, // ちさき
   "r-pre-14": 3, // はるか
   "r-pre-15": 3, // みう
   "r-pre-16": 3, // にこ
   "r-pre-17": 2, // みなと
-  "r-pre-18": 1, // はるた
-  "r-1781841190028-633": 2 // しんぺい
+  "r-1781841190028-633": 2, // しんぺい
+  "r-1781841190028-377": 2, // なぎ
+  "r-20260921-001": 2, // そうし
+  "r-20260921-003": 2, // かなた
+  "r-pre-18": 1 // はるた
+};
+
+// グループヒント（未就学を小学生の後ろへ。会員APIはroster空）
+var GROUP_HINTS = {
+  "r-1781841190028-154": "未就学", // きっぺい
+  "r-20260921-004": "未就学", // かん
+  "r-1781842624896-753": "未就学", // りゅうのすけ
+  "r-20261203-shuri": "未就学", // しゅり
+  "r-20261203-daiki": "小学生", // だいき（学年未設定）
+  "r-20261203-taishi": "小学生", // たいし（学年未設定）
+  "r-20261203-uta": "小学生" // うた（学年未設定）
 };
 
 // 中学学年ヒント（JC星取表の学年順。会員APIはroster空のため必須）
 var JUNIOR_HIGH_GRADE_HINTS = {
-  "r-senior-きゅうた": 2 // 中2
+  "r-senior-きゅうた": 2, // 中2
+  "r-1782135539579-195": 1, // あつし 中1
+  "r-senior-いさ": 1,
+  "r-senior-ゆうしん": 1
 };
 
 function isJcPromotionSeasonKey(seasonKey) {
@@ -5036,7 +5055,9 @@ function resolvePlayerGroup(player, s) {
   if (player && player.group) return String(player.group).trim();
   var rid = player && player.rosterId ? String(player.rosterId) : "";
   var m = rid ? findRosterMemberInState(s, player.rosterId) : null;
-  return m ? String(m.group || "").trim() : "";
+  if (m && m.group) return String(m.group).trim();
+  if (rid && GROUP_HINTS[rid]) return GROUP_HINTS[rid];
+  return "";
 }
 
 /**
@@ -5152,6 +5173,9 @@ function stampLeaguePlayerMeta(s) {
       } else {
         if (!p.grade && rid && ELEMENTARY_GRADE_HINTS[rid]) p.grade = ELEMENTARY_GRADE_HINTS[rid];
         if (!p.juniorGrade && rid && JUNIOR_HIGH_GRADE_HINTS[rid]) p.juniorGrade = JUNIOR_HIGH_GRADE_HINTS[rid];
+        if (!p.group && rid && GROUP_HINTS[rid]) p.group = GROUP_HINTS[rid];
+        else if (!p.group && rid && ELEMENTARY_GRADE_HINTS[rid]) p.group = "小学生";
+        else if (!p.group && rid && JUNIOR_HIGH_GRADE_HINTS[rid]) p.group = "中学生";
       }
     });
   });
